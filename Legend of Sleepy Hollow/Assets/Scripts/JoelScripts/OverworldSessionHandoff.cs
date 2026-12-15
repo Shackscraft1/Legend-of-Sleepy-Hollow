@@ -218,7 +218,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             SessionHud.SuppressLegacyConnections(scene);
             EnsureCornerHud(scene);
         }
-        if (_pending?.scene == scene.name) StartCoroutine(StartDestination());
+        if (_pending?.scene == scene.name) StartCoroutine(StartDestination(scene));
         PublishState();
     }
 
@@ -766,9 +766,14 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         Loader.Load(scene);
     }
 
-    IEnumerator StartDestination()
+    IEnumerator StartDestination(Scene scene)
     {
         yield return null;
+        while (Loader.IsPreparing(scene) && SceneManager.GetActiveScene() == scene)
+            yield return null;
+        if (SceneManager.GetActiveScene() != scene || _pending?.scene != scene.name)
+            yield break;
+
         string code = _pending.relayJoinCode;
         RelayServerData? relay = _nextRelayData;
         _nextRelayData = null;

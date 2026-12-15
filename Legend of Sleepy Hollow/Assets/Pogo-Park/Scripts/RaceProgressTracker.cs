@@ -265,14 +265,23 @@ public class RaceProgressTracker : MonoBehaviour
             Debug.Log(BuildFinalResults(), this);
     }
 
-    void RebuildRoute()
+    internal void SelectRoute(Vector3? start, Vector3? finish)
+    {
+        _roundPlayers.Clear();
+        _rankedPlayers.Clear();
+        RebuildRoute(start, finish);
+    }
+
+    void RebuildRoute(Vector3? start = null, Vector3? finish = null)
     {
         List<Vector2> points = new();
 
-        if (_spawnPoint != null)
+        if (start.HasValue)
+            AddRoutePoint(points, start.Value);
+        else if (_spawnPoint != null)
             AddRoutePoint(points, _spawnPoint.position);
 
-        if (_routeWaypoints != null)
+        if (!start.HasValue && _routeWaypoints != null)
         {
             foreach (Transform waypoint in _routeWaypoints)
             {
@@ -281,7 +290,9 @@ public class RaceProgressTracker : MonoBehaviour
             }
         }
 
-        if (_finishPoint != null)
+        if (finish.HasValue)
+            AddRoutePoint(points, finish.Value);
+        else if (_finishPoint != null)
             AddRoutePoint(points, _finishPoint.position);
 
         _routePoints = points.ToArray();

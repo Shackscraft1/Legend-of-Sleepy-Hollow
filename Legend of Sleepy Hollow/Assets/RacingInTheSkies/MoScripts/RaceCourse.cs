@@ -1,3 +1,5 @@
+using System.Collections;
+using Unity.Profiling;
 using UnityEngine;
 
 public sealed class RaceCourse : MonoBehaviour
@@ -5,6 +7,8 @@ public sealed class RaceCourse : MonoBehaviour
     [SerializeField] SplinePath path;
     [SerializeField] Transform startLine;
     [SerializeField] FinishLineTrigger finishLine;
+    [SerializeField] RoadMeshGeneratorStarter roadMesh;
+    [SerializeField] RoadObjectInstantiator roadProps;
     [SerializeField, Min(1)] float flightHalfWidth = 10.75f;
     [SerializeField, Min(1)] float flightCeiling = 15f;
 
@@ -13,9 +17,53 @@ public sealed class RaceCourse : MonoBehaviour
     float startDistance;
     float finishDistance;
     float lastFlightX;
+    static readonly ProfilerMarker SampleMarker = new("RaceCourse.Sample");
 
-    void Start()
+    internal bool IsReady { get; private set; }
+    internal bool PreparationFinished { get; private set; }
+
+    void Awake() => Loader.RegisterPreparation(this, PreparationProgress);
+
+    IEnumerator Start()
     {
+        if (path == null || startLine == null || finishLine == null || roadMesh == null ||
+            roadProps == null || path.SegmentCount == 0 || path.TotalLength <= 0f)
+        {
+            FinishPreparation(false);
+            yield break;
+        }
+
+        BuildSamples();
+        while (roadMesh != null && roadMesh.isActiveAndEnabled && roadProps != null &&
+            roadProps.isActiveAndEnabled && (!roadMesh.InitialBuildFinished || !roadProps.InitialBuildFinished))
+            yield return null;
+
+        FinishPreparation(roadMesh != null && roadMesh.HasMesh && roadProps != null &&
+            roadProps.InitialBuildSucceeded);
+    }
+
+    void FinishPreparation(bool succeeded)
+    {
+        IsReady = succeeded;
+        PreparationFinished = true;
+        if (succeeded)
+            Debug.Log($"[RacePreparation] Course ready: road mesh, flight bounds, {roadProps.SpawnedCount}/{roadProps.PlannedCount} props (frame {Time.frameCount}).", this);
+        else
+            Debug.LogError("[RacePreparation] Could not prepare the course; the race will not start.", this);
+    }
+
+    float PreparationProgress()
+    {
+        if (PreparationFinished) return 1f;
+        float props = roadProps != null && roadProps.PlannedCount > 0
+            ? (float)roadProps.SpawnedCount / roadProps.PlannedCount
+            : 0f;
+        return (samples != null ? 0.05f : 0f) + (roadMesh != null && roadMesh.HasMesh ? 0.1f : 0f) + props * 0.84f;
+    }
+
+    void BuildSamples()
+    {
+        using var _ = SampleMarker.Auto();
         // MoScene is a single eastbound course. Cache equally spaced arc-length
         // samples once; their increasing world X lets us locate a section cheaply.
         int intervalCount = path.SegmentCount * path.samplesPerSegment;

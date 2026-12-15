@@ -10,9 +10,13 @@ Relay supports up to eight players in the overworld. Direct host/join supports f
 
 Relay uses the Unity Cloud project linked in Project Settings. That project needs Lobby, Relay, and anonymous Authentication. If a join reports an SSL failure, check the Player log for the failing service, then check that computer's clock, trusted certificates, and proxy or VPN. The game does not bypass certificate validation.
 
+On openSUSE, an editor log that says it cannot read `/etc/ssl/certs/ca-certificates.crt` is an OS trust-store path issue. Point that compatibility filename at openSUSE's maintained `/etc/ssl/ca-bundle.pem` through the system CA update hook. Do not disable TLS verification or unlink the Unity Cloud project.
+
 If the Relay host leaves or drops unexpectedly, the oldest eligible guest takes over. Other guests reconnect automatically. A regular minigame in progress restarts; losing the party host during a split cancels that round and restores its starting scores. Use the new host's room code for new players.
 
 In the overworld, each player enters a cabin and casts a vote. Ties are picked randomly from the cabins with the most votes. Once everyone is ready, a three-second countdown starts before travel. Play ends when every cabin is completed.
+
+Pogo Park's host picks the inversion course or the straightaway. Both boards have a dedicated finish and checkpoints: falls and saw hits recover at your latest checkpoint. 3AM Arcade lasts three minutes; a spotted player caught by a ghost gains a ten-second shield and stays in place.
 
 ### Already have your own Unity Netcode connection?
 

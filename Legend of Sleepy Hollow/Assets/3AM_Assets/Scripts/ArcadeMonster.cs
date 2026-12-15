@@ -31,6 +31,10 @@ public class ArcadeMonster : NetworkBehaviour
     {
         monsterAgent = GetComponent<NavMeshAgent>();
 
+        // The NavMeshAgent moves the ghost; contact must not push the player.
+        GetComponent<Rigidbody>().useGravity = false;
+        GetComponent<BoxCollider>().isTrigger = true;
+
         monsterAgent.enabled = false;
 
         monsterCamera.enabled = false;
@@ -190,19 +194,19 @@ public class ArcadeMonster : NetworkBehaviour
         changeDirectionTimer = 3f;
     }
 
-    private void OnCollisionEnter(Collision collision)
+    private void OnTriggerEnter(Collider other)
     {
         if (!IsServer || !IsSpawned || !gameManager.GameStarted || gameManager.GameEnded)
         {
             return;
         }
 
-        ArcadePlayer player = collision.gameObject.GetComponentInParent<ArcadePlayer>();
+        ArcadePlayer player = other.GetComponentInParent<ArcadePlayer>();
 
         // Contact only counts after this monster has spotted and pursued the player.
         if (player != null && player == targetPlayer && player.CanBeCaught)
         {
-            gameManager.RespawnCaughtPlayer(player);
+            player.ActivateShield();
             targetPlayer = null;
             ChangeDirection();
         }

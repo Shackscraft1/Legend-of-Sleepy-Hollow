@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.Rendering;
 
 public class RoadMeshGeneratorStarter : MonoBehaviour
@@ -18,6 +20,12 @@ public class RoadMeshGeneratorStarter : MonoBehaviour
 
     [Min(0.001f)] public float textureRepeatLength = 2f;
     public bool rebuildEveryFrame; // Now only rebuilds when something actually changed
+    [SerializeField] bool _deferInitialBuild;
+
+    internal bool InitialBuildFinished { get; private set; }
+    internal bool HasMesh => _generatedMesh != null;
+
+    static readonly ProfilerMarker BuildMarker = new("RoadMesh.Build");
 
     // Half-width from the spline center to the outside edge of all strips
     public float TotalHalfWidth => GetBandOuterEdgeOffset(MaterialBandCount - 1);
@@ -61,25 +69,26 @@ public class RoadMeshGeneratorStarter : MonoBehaviour
         return Mathf.Max(0f, value);
     }
 
-    // Returns a point on the top of the road at a lateral offset from its center
-    public Vector3 GetRoadTopSurfacePosition(float parameter, float lateralOffset)
+    internal void GetRoadTopFrame(float parameter, out Vector3 center, out Vector3 tangent, out Vector3 side)
     {
         if (splinePath == null)
-            return Vector3.zero;
+        {
+            center = tangent = side = Vector3.zero;
+            return;
+        }
 
-        Vector3 center = splinePath.SamplePoint(parameter);
-        Vector3 tangent = splinePath.SampleTangent(parameter).normalized;
-        Vector3 side = Vector3.Cross(Vector3.up, tangent).normalized;
-
+        center = splinePath.SamplePoint(parameter);
+        tangent = splinePath.SampleTangent(parameter).normalized;
+        side = Vector3.Cross(Vector3.up, tangent).normalized;
         if (side.sqrMagnitude < 0.001f)
             side = Vector3.right;
-
-        center += Vector3.up * Mathf.Max(0f, roadThickness);
-        return center + side * lateralOffset;
+        center.y += Mathf.Max(0f, roadThickness);
     }
 
-    void Start()
+    IEnumerator Start()
     {
+        if (_deferInitialBuild) yield return null;
+
         if (splinePath == null)
             splinePath = GetComponent<SplinePath>();
 
@@ -92,11 +101,12 @@ public class RoadMeshGeneratorStarter : MonoBehaviour
             _meshRenderer = gameObject.AddComponent<MeshRenderer>();
 
         BuildRoadMesh();
+        InitialBuildFinished = true;
     }
 
     void Update()
     {
-        if (!rebuildEveryFrame)
+        if (!rebuildEveryFrame || !InitialBuildFinished)
             return;
 
         // Checking a hash is far cheaper than rebuilding the mesh, so only rebuild on a real change
@@ -160,6 +170,7 @@ public class RoadMeshGeneratorStarter : MonoBehaviour
 
     void BuildRoadMesh()
     {
+        using var _ = BuildMarker.Auto();
         if (splinePath == null)
         {
             Debug.LogError("RoadMeshGeneratorStarter needs a SplinePath reference.", this);
@@ -330,7 +341,7 @@ public class RoadMeshGeneratorStarter : MonoBehaviour
         _generatedMesh.SetUVs(0, _uvs);
 
         for (int band = 0; band < bandCount; band++)
-            _generatedMesh.SetTriangles(_trianglesByBand[band], band);
+            _generatedMesh.SetTriangles(_trianglesByBand[band], band, false);
 
         _generatedMesh.RecalculateNormals();
         _generatedMesh.RecalculateBounds();

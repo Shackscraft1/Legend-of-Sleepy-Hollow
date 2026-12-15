@@ -14,6 +14,9 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
     const int SpawnPointCount = 4;
 
     readonly Dictionary<ulong, SpringPlayerPosition> _clientSlots = new();
+    readonly Dictionary<int, (int order, Vector3 position)> _checkpoints = new(SpawnPointCount);
+    Vector3? _courseStart;
+    bool _spawnLocked;
     int _nextSlotIndex = 1;
     bool _isSubscribed;
 
@@ -75,7 +78,8 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
             AssignSlot(clientId, slot);
         }
 
-        position = GetCenteredSpawnPosition(slot);
+        if (!TryGetCheckpoint(clientId, out position))
+            position = GetCenteredSpawnPosition(slot);
         RecenterSpawnedPlayers();
         return true;
     }
@@ -91,13 +95,15 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
         }
 
         float centeredOffset = rank - (activeSlots.Count - 1) * 0.5f;
-        Vector3 origin = _spawnPoint != null ? _spawnPoint.position : Vector3.zero;
+        Vector3 origin = _courseStart ?? (_spawnPoint != null ? _spawnPoint.position : Vector3.zero);
         return origin + Vector3.right * (centeredOffset * _spacing);
     }
 
     void RecenterSpawnedPlayers()
     {
         if (_networkManager == null || !_networkManager.IsServer || _networkManager.SpawnManager == null)
+            return;
+        if (_spawnLocked)
             return;
 
         foreach (NetworkObject player in _networkManager.SpawnManager.SpawnedObjectsList)
@@ -144,9 +150,37 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
             RecenterSpawnedPlayers();
     }
 
-    // Added for the trigger that respawns you if fallen into
+    internal void SelectStart(Vector3? start)
+    {
+        _spawnLocked = false;
+        _courseStart = start;
+        _checkpoints.Clear();
+    }
+
+    internal void LockSpawns() => _spawnLocked = true;
+
+    internal void ReachCheckpoint(ulong clientId, int order, Vector3 position)
+    {
+        var seat = PlayerRoster.Local?.FindByClientId(clientId);
+        if (seat.HasValue && (!_checkpoints.TryGetValue(seat.Value.PlayerId, out var saved) || order > saved.order))
+            _checkpoints[seat.Value.PlayerId] = (order, position);
+    }
+
+    internal bool TryGetCheckpoint(ulong clientId, out Vector3 position)
+    {
+        var seat = PlayerRoster.Local?.FindByClientId(clientId);
+        if (seat.HasValue && _checkpoints.TryGetValue(seat.Value.PlayerId, out var saved))
+        {
+            position = saved.position;
+            return true;
+        }
+        position = default;
+        return false;
+    }
+
     public bool TryGetRespawnPosition(ulong clientId, out Vector3 position)
     {
+        if (TryGetCheckpoint(clientId, out position)) return true;
         if (_clientSlots.TryGetValue(clientId, out SpringPlayerPosition slot))
         {
             position = GetCenteredSpawnPosition(slot);

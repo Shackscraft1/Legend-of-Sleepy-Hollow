@@ -790,6 +790,7 @@ MonoBehaviour:
   outerStripWidth: 5
   textureRepeatLength: 10
   rebuildEveryFrame: 0
+  _deferInitialBuild: 1
 --- !u!114 &1376306197617219512
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -806,14 +807,15 @@ MonoBehaviour:
   _roadMesh: {fileID: 2679764233665058879}
   objectsToInstantiate:
   - {fileID: 2692168511914698455, guid: 2675b7b10629a3e48855534eeff73336, type: 3}
-  - {fileID: 3744016592850895465, guid: 110721151177dc540a362c02125aee17, type: 3}
-  - {fileID: 7503516857353112307, guid: df3760b58427a5d40a1390588f5dbe69, type: 3}
-  - {fileID: 7503516857353112307, guid: df3760b58427a5d40a1390588f5dbe69, type: 3}
-  - {fileID: 7503516857353112307, guid: df3760b58427a5d40a1390588f5dbe69, type: 3}
+  - {fileID: 798064055919166056, guid: d14eeee0bafc47eab003d0dda0954c39, type: 3}
+  - {fileID: 3758053327474474330, guid: 2e40b388f5d447dab913e570fd9fbb8d, type: 3}
+  - {fileID: 3758053327474474330, guid: 2e40b388f5d447dab913e570fd9fbb8d, type: 3}
+  - {fileID: 3758053327474474330, guid: 2e40b388f5d447dab913e570fd9fbb8d, type: 3}
   _objectCount: 10
   _spacing: 9.5
   _startDistance: 1.75
-  _instancesPerFrame: 10
+  _instancesPerFrame: 24
+  _creationBudgetMs: 4
   _alignToRoad: 1
   _rebuildEveryFrame: 0
   _objectCountsByRow: 2f000000300000000f0000000f0000000f000000

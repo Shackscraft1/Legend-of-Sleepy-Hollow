@@ -617,7 +617,8 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         if (!IsServer || !IsSpawned || HasFinished || checkpoint == null)
             return false;
 
-        Respawn(checkpoint.position);
+        Respawn(_boardLimits != null && _boardLimits.TryGetCheckpoint(OwnerClientId, out Vector3 saved)
+            ? saved : checkpoint.position);
         return true;
     }
 

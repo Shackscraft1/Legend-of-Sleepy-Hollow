@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -10,13 +11,16 @@ public static class Loader
     static string _targetSceneName;
     static bool _loading;
 
-    public static string TargetSceneName => _targetSceneName;
+    static LoaderCallback _view;
+    static readonly List<(MonoBehaviour owner, Func<float> progress)> Preparations = new();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetState()
     {
         _targetSceneName = null;
         _loading = false;
+        _view = null;
+        Preparations.Clear();
     }
 
     public static bool CanLoad(string targetSceneName)
@@ -62,49 +66,90 @@ public static class Loader
         AsyncOperation operation = SceneManager.LoadSceneAsync(LoadingSceneName, LoadSceneMode.Single);
         if (operation == null)
         {
-            _loading = false;
-            _targetSceneName = null;
+            ResetState();
             Debug.LogError($"Could not start loading scene '{LoadingSceneName}'.");
         }
     }
 
-    public static IEnumerator LoaderCallback(Action<float> reportProgress)
+    internal static bool IsPreparing(Scene scene) => _loading && IsTarget(scene);
+
+    static bool IsTarget(Scene scene) => scene.name == _targetSceneName ||
+        scene.path == _targetSceneName || scene.path == _targetSceneName + ".unity";
+
+    // Register in Awake, before sceneLoaded. A value of 1 means the local scene is ready.
+    internal static void RegisterPreparation(MonoBehaviour owner, Func<float> progress)
     {
-        if (string.IsNullOrWhiteSpace(_targetSceneName))
+        if (IsPreparing(owner.gameObject.scene))
+            Preparations.Add((owner, progress));
+    }
+
+    internal static bool AttachView(LoaderCallback view)
+    {
+        if (!_loading)
         {
             Debug.LogError("LoadingScene was opened without a target scene. Use Loader.Load(sceneName).");
-            _loading = false;
-            yield break;
+            return false;
         }
 
-        AsyncOperation operation = SceneManager.LoadSceneAsync(_targetSceneName, LoadSceneMode.Single);
+        if (_view != null) return false;
+        _view = view;
+        return true;
+    }
+
+    internal static void ReleaseView(LoaderCallback view)
+    {
+        if (ReferenceEquals(_view, view)) ResetState();
+    }
+
+    internal static IEnumerator LoadTarget(LoaderCallback view)
+    {
+        string target = _targetSceneName;
+        view.ShowLoading(target, 0);
+        // Present the persistent view before asking Unity to deserialize the destination.
+        yield return null;
+
+        // Netcode and OverworldSessionHandoff depend on Single and its sceneLoaded event.
+        AsyncOperation operation = SceneManager.LoadSceneAsync(target, LoadSceneMode.Single);
         if (operation == null)
         {
-            Debug.LogError($"Could not start loading scene '{_targetSceneName}'.");
-            _loading = false;
-            _targetSceneName = null;
+            Debug.LogError($"Could not start loading scene '{target}'.");
             yield break;
         }
 
-        operation.allowSceneActivation = false;
-        while (operation.progress < 0.9f)
+        while (!operation.isDone)
         {
-            reportProgress?.Invoke(Mathf.Clamp01(operation.progress / 0.9f));
+            view.ShowLoading(target, Mathf.Min(99, Mathf.FloorToInt(operation.progress * (100f / 0.9f))));
             yield return null;
         }
 
-        reportProgress?.Invoke(1f);
+        Scene destination = SceneManager.GetActiveScene();
+        if (!IsTarget(destination)) yield break;
+        Debug.Log($"[SceneLoad] {destination.name}: activated under the loading view (frame {Time.frameCount}).");
+
+        while (SceneManager.GetActiveScene() == destination)
+        {
+            float progress = 0;
+            int count = 0;
+            bool ready = true;
+            foreach (var preparation in Preparations)
+            {
+                if (preparation.owner == null || !preparation.owner.isActiveAndEnabled ||
+                    preparation.owner.gameObject.scene != destination) continue;
+                float value = Mathf.Clamp01(preparation.progress());
+                progress += value;
+                count++;
+                ready &= value >= 1f;
+            }
+            if (ready) break;
+
+            view.ShowPreparing(target, Mathf.FloorToInt(progress * 100f / count));
+            yield return null;
+        }
+
+        if (SceneManager.GetActiveScene() != destination) yield break;
+        // Let the completed scene render behind the opaque view before revealing it.
         yield return null;
-        operation.completed += HandleTargetLoadCompleted;
-        operation.allowSceneActivation = true;
-        while (!operation.isDone) yield return null;
-
-        HandleTargetLoadCompleted(operation);
-    }
-
-    static void HandleTargetLoadCompleted(AsyncOperation operation)
-    {
-        _loading = false;
-        _targetSceneName = null;
+        if (SceneManager.GetActiveScene() == destination)
+            Debug.Log($"[SceneLoad] {destination.name}: revealing prepared scene (frame {Time.frameCount}).");
     }
 }

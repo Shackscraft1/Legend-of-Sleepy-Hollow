@@ -31,10 +31,11 @@ public class RacingGameManager : NetworkBehaviour
     int displayedSeconds = -1;
     bool refreshRacers;
     bool returning;
+    bool courseStatusDisplayed;
     PlaneController localPlane;
 
     internal static RacingGameManager Active { get; private set; }
-    internal bool IsRaceStarted => phase.Value == Phase.Racing;
+    internal bool IsRaceStarted => course.IsReady && phase.Value == Phase.Racing;
 
     void Awake()
     {
@@ -92,7 +93,12 @@ public class RacingGameManager : NetworkBehaviour
 
     void Update()
     {
-        if (!IsSpawned)
+        if (!courseStatusDisplayed && course.PreparationFinished)
+        {
+            statusText.text = course.IsReady ? "Waiting for racers" : "Race course unavailable";
+            courseStatusDisplayed = true;
+        }
+        if (!IsSpawned || !course.IsReady || Loader.IsPreparing(gameObject.scene))
             return;
 
         double now = NetworkManager.ServerTime.Time;
@@ -218,6 +224,8 @@ public class RacingGameManager : NetworkBehaviour
     void SetPhase(Phase next, double endsAt)
     {
         deadline.Value = endsAt;
+        if (next == Phase.Countdown)
+            Debug.Log($"[RacePreparation] Countdown started (frame {Time.frameCount}).", this);
         phase.Value = next;
     }
 

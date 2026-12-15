@@ -11617,6 +11617,8 @@ MonoBehaviour:
   path: {fileID: 1631352192}
   startLine: {fileID: 779528054}
   finishLine: {fileID: 1619101950}
+  roadMesh: {fileID: 1631352193}
+  roadProps: {fileID: 1631352194}
 --- !u!114 &1609691719
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12356,26 +12358,6 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 7958173705355286022, guid: f4bc36e04befdc54fb6b1e55d2252adf, type: 3}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: 'objectsToInstantiate.Array.data[1]'
-      value: 
-      objectReference: {fileID: 3744016592850895465, guid: a0b7d2a5c8511ae4fb9061746ef9e91a, type: 3}
-    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: 'objectsToInstantiate.Array.data[2]'
-      value: 
-      objectReference: {fileID: 7561061416121706691, guid: 857a2a6bc45d3a849821ad40b5a081a8, type: 3}
-    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: 'objectsToInstantiate.Array.data[3]'
-      value: 
-      objectReference: {fileID: 7561061416121706691, guid: 857a2a6bc45d3a849821ad40b5a081a8, type: 3}
-    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: 'objectsToInstantiate.Array.data[4]'
-      value: 
-      objectReference: {fileID: 7561061416121706691, guid: 857a2a6bc45d3a849821ad40b5a081a8, type: 3}
-    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: 'objectsToInstantiate.Array.data[5]'
-      value: 
-      objectReference: {fileID: 7561061416121706691, guid: 857a2a6bc45d3a849821ad40b5a081a8, type: 3}
-    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: _randomizeYRotationByRow.Array.size
       value: 5
       objectReference: {fileID: 0}
@@ -12503,6 +12485,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 01a1c56fe3c48e34582f5c0df2ad0b42, type: 3}
   m_Name:
   m_EditorClassIdentifier: Splines::SplinePath
+--- !u!114 &1631352193 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2679764233665058879, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+  m_PrefabInstance: {fileID: 1631352191}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e776dcb83c787440ba38efc7a237a2d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RoadMeshGeneratorStarter
+--- !u!114 &1631352194 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+  m_PrefabInstance: {fileID: 1631352191}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e02beb070af4d0f44bcbde6464349411, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RoadObjectInstantiator
 --- !u!1 &1635481843
 GameObject:
   m_ObjectHideFlags: 0
@@ -14289,7 +14293,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Time Left to Start: '
+  m_text: Preparing course...
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}

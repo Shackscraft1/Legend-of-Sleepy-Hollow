@@ -2,13 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
-using Unity.Netcode.Components;
 using UnityEngine.UI;
 using TMPro;
 
 public class ArcadePlayer : NetworkBehaviour
 {
     internal static readonly HashSet<ArcadePlayer> SpawnedPlayers = new();
+
+    private const float ShieldDuration = 10f;
 
     [Header("Player Properties")]
     [SerializeField] private Camera playerCamera;
@@ -61,20 +62,21 @@ public class ArcadePlayer : NetworkBehaviour
     private ArcadeGameManager gameManager;
 
     private Rigidbody playerRigidbody;
-    private NetworkTransform networkTransform;
-    private float respawnProtectedUntil;
     private Image runFill;
     private Image flashlightFill;
     private Image repairFill;
     private int displayedFlashlightSeconds = -1;
 
-    internal bool CanBeCaught => IsSpawned && Time.time >= respawnProtectedUntil;
+    private double ShieldTimeRemaining => shieldUntil.Value - NetworkManager.ServerTime.Time;
+    internal bool CanBeCaught => IsSpawned && ShieldTimeRemaining <= 0d;
+    internal int ShieldSecondsRemaining => Mathf.CeilToInt(Mathf.Clamp((float)ShieldTimeRemaining, 0f, ShieldDuration));
 
     private Vector2 moveInput;
 
     private float arcadeMachineInteractionRange = 2f;
 
     private NetworkVariable<bool> flashlightActive = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<double> shieldUntil = new(0d, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
 
     private float defaultSpeed = 5f;
     private float messageTimer = 0f;
@@ -88,7 +90,6 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions = new InputSystem_Actions();
 
         playerRigidbody = GetComponent<Rigidbody>();
-        networkTransform = GetComponent<NetworkTransform>();
 
         playerFlashlight.enabled = false;
     }
@@ -192,29 +193,14 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions.Disable();
     }
 
-    internal void RespawnAt(Transform spawnPoint)
+    internal void ActivateShield()
     {
         if (!IsServer || !CanBeCaught)
         {
             return;
         }
 
-        // Prevent adjacent monsters from catching this player while the owner applies the teleport.
-        respawnProtectedUntil = Time.time + 2f;
-        RespawnOwnerRpc(spawnPoint.position, spawnPoint.rotation);
-    }
-
-    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-    private void RespawnOwnerRpc(Vector3 position, Quaternion rotation)
-    {
-        playerRigidbody.linearVelocity = Vector3.zero;
-        playerRigidbody.angularVelocity = Vector3.zero;
-        playerRigidbody.position = position;
-        playerRigidbody.rotation = rotation;
-        jump = false;
-        repairingMachine = null;
-        networkTransform.Teleport(position, rotation, transform.localScale);
-        gameManager.ShowCaughtNotice();
+        shieldUntil.Value = NetworkManager.ServerTime.Time + ShieldDuration;
     }
 
     private void Update()

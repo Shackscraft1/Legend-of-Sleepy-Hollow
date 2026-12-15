@@ -20,11 +20,11 @@ public class ArcadeGameManager : NetworkBehaviour
     [Header("Notifications")]
     [SerializeField] private TextMeshProUGUI gameWonTMP;
     [SerializeField] private TextMeshProUGUI gameLoseTMP;
-    [SerializeField] private TextMeshProUGUI caughtNotice;
+    [SerializeField] private TextMeshProUGUI shieldNotice;
 
     [Header("Game Properties")]
     public int requiredPlayers = 1;
-    public const float GameDuration = 300f;
+    public const float GameDuration = 180f;
 
     [Header("Arcade Player Prefabs")]
     [SerializeField] private GameObject mortalPrefab;
@@ -48,7 +48,7 @@ public class ArcadeGameManager : NetworkBehaviour
     private int displayedMachines = -1;
     private int displayedTotalMachines = -1;
     private float remainingTime;
-    private float caughtNoticeUntil;
+    private int displayedShieldSeconds;
     private bool localPlayerSpawned = false;
     private bool returningToOverworld = false;
 
@@ -78,7 +78,7 @@ public class ArcadeGameManager : NetworkBehaviour
 
         gameWonTMP.gameObject.SetActive(false);
         gameLoseTMP.gameObject.SetActive(false);
-        caughtNotice.gameObject.SetActive(false);
+        shieldNotice.gameObject.SetActive(false);
     }
 
     public override void OnNetworkSpawn()
@@ -103,6 +103,7 @@ public class ArcadeGameManager : NetworkBehaviour
 
         localPlayerSpawned = false;
         returningToOverworld = false;
+        UpdateShieldNotice(0);
         endThemePlayed = false;
 
         base.OnNetworkDespawn();
@@ -139,7 +140,7 @@ public class ArcadeGameManager : NetworkBehaviour
             }
         }
 
-        CheckSpectatorCamera();
+        UpdateLocalPlayerPresentation();
 
         GameEndAudio();
 
@@ -240,37 +241,45 @@ public class ArcadeGameManager : NetworkBehaviour
         gameWonTMP.gameObject.SetActive(gameEnded.Value && gameWon.Value);
 
         gameLoseTMP.gameObject.SetActive(gameEnded.Value && !gameWon.Value);
-
-        if (caughtNotice.gameObject.activeSelf && (GameEnded || Time.time >= caughtNoticeUntil))
-        {
-            caughtNotice.gameObject.SetActive(false);
-        }
     }
 
-    internal void ShowCaughtNotice()
+    private void UpdateShieldNotice(int seconds)
     {
-        caughtNoticeUntil = Time.time + 2f;
-        caughtNotice.gameObject.SetActive(true);
+        if (seconds == displayedShieldSeconds)
+        {
+            return;
+        }
+
+        displayedShieldSeconds = seconds;
+        if (seconds > 0)
+        {
+            shieldNotice.SetText("SHIELD ACTIVE: {0}s", seconds);
+        }
+
+        shieldNotice.gameObject.SetActive(seconds > 0);
     }
 
-    private void CheckSpectatorCamera()
+    private void UpdateLocalPlayerPresentation()
     {
         if (!IsSpawned || !IsClient || !GameStarted)
         {
             spectateCamera.SetActive(false);
+            UpdateShieldNotice(0);
 
             return;
         }
 
         var player = NetworkManager.LocalClient?.PlayerObject;
-        if (player != null && player.IsSpawned && player.TryGetComponent<ArcadePlayer>(out _))
+        if (player != null && player.IsSpawned && player.TryGetComponent(out ArcadePlayer arcadePlayer))
         {
             localPlayerSpawned = true;
             spectateCamera.SetActive(false);
+            UpdateShieldNotice(GameEnded ? 0 : arcadePlayer.ShieldSecondsRemaining);
             return;
         }
 
         spectateCamera.SetActive(localPlayerSpawned);
+        UpdateShieldNotice(0);
     }
 
     private void GameEndAudio()
@@ -319,14 +328,6 @@ public class ArcadeGameManager : NetworkBehaviour
         if (fixedMachines.Value >= totalMachines.Value)
         {
             FinishRound(true);
-        }
-    }
-
-    internal void RespawnCaughtPlayer(ArcadePlayer player)
-    {
-        if (IsServer && GameStarted && !GameEnded)
-        {
-            player.RespawnAt(mortalSpawnPoint);
         }
     }
 

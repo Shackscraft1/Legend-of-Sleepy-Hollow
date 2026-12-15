@@ -5,6 +5,13 @@ public class FallRespawnTrigger : MonoBehaviour
 {
     [SerializeField] SpringPlayerSpawnPositionHandler _spawnPositionHandler;
     Bounds _boardBounds;
+    internal Bounds BoardBounds => _boardBounds;
+    internal void SetBoardBounds(Bounds bounds) => _boardBounds = bounds;
+    internal bool TryGetCheckpoint(ulong clientId, out Vector3 position)
+    {
+        position = default;
+        return _spawnPositionHandler != null && _spawnPositionHandler.TryGetCheckpoint(clientId, out position);
+    }
 
     void Awake()
     {
