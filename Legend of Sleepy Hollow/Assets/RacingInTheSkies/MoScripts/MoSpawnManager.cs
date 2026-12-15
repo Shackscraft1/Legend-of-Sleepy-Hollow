@@ -9,8 +9,8 @@ public class MoSpawnManager : MonoBehaviour
     public Transform spawnpoint3;
     public Transform spawnpoint4;
 
-    readonly Dictionary<ulong, int> clientSlots = new(PlayerRoster.MaxPlayers);
-    readonly bool[] occupiedSlots = new bool[PlayerRoster.MaxPlayers];
+    readonly Dictionary<ulong, int> clientSlots = new(PlayerRoster.MaxMinigamePlayers);
+    readonly bool[] occupiedSlots = new bool[PlayerRoster.MaxMinigamePlayers];
     Transform[] spawnPoints;
 
     [SerializeField]

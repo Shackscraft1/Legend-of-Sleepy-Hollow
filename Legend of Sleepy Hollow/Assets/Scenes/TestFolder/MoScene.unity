@@ -1802,8 +1802,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MoSpawnApproval
   networkManager: {fileID: 773350616}
   moSpawnManager: {fileID: 238525399}
-  ghostPlanePrefab: {fileID: 5812966747555088641, guid: 817038d40fc414310b69827a1427ab94, type: 3}
-  mortalPlanePrefab: {fileID: 5812966747555088641, guid: 9210ca7a6473f4b16a12664d9c844eaa, type: 3}
+  ghostPlanePrefab: {fileID: 8979283399829594474, guid: 817038d40fc414310b69827a1427ab94, type: 3}
+  mortalPlanePrefab: {fileID: 8979283399829594474, guid: 9210ca7a6473f4b16a12664d9c844eaa, type: 3}
 --- !u!114 &238525399
 MonoBehaviour:
   m_ObjectHideFlags: 0
