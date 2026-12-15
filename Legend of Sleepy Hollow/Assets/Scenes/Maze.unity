@@ -1099,6 +1099,7 @@ GameObject:
   - component: {fileID: 330585545}
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
+  - component: {fileID: 330585548}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -1224,6 +1225,18 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &330585548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca426c7cc67e4da39593a38db89d4366, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::MazeCurseView
 --- !u!1 &335699293
 GameObject:
   m_ObjectHideFlags: 0
@@ -1511,6 +1524,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   GameOverDurationSeconds: 5
   countdownSeconds: 3
+  _localView: {fileID: 330585548}
 --- !u!1001 &451348348
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2715,9 +2729,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "The object of the game is to touch the 3 opposing corners and then your
-    own. \nYou can only see some walls when you are near them, unless a player collides
-    with them.\nYour team gains 25 points per corner touched."
+  m_text: "Visit the three other corners, then return to your starting corner. Each
+    objective earns 25 points, up to 100. \nThe maze curse can rotate or mirror
+    your view. Move in the direction you see.\nSome walls only appear when a player
+    gets close or bumps into them."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}

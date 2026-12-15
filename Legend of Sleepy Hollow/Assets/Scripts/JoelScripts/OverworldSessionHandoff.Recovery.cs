@@ -105,6 +105,7 @@ public sealed partial class OverworldSessionHandoff
         if (_checkpointDirty && !_committed && _manager != null && _manager.IsServer &&
             _manager.IsListening && !_manager.ShutdownInProgress && PlayerRoster.Local != null)
             SendPartyCheckpoint();
+        PollSplitWhenDue();
     }
 
     void CacheRoster(object sender, PlayerRoster.PlayerRosterUpdatedArgs args)
@@ -489,6 +490,13 @@ public sealed partial class OverworldSessionHandoff
                     if (!RecoveringIn(room)) return;
                     if (Now >= deadline) break;
                     RelaySessionRoom.Route next = NewRoute(_route.scene, allocation.code);
+                    if (HasSplit)
+                    {
+                        // A coordinator loss cancels the unfinished round, not the party.
+                        // Keep the last complete score baseline and rendezvous everyone again.
+                        next.scene = PlayerRoster.OverworldScene;
+                        next.cabin = null;
+                    }
                     step = $"Creating the replacement Lobby ({LobbyEndpoint})";
                     RelaySessionRoom replacement = await RelaySessionRoom.Create(identity, next);
                     bool promoted = false;
@@ -532,6 +540,12 @@ public sealed partial class OverworldSessionHandoff
                         foreach (PartySeat seat in _checkpoint.seats)
                             if (seat.active && seat.identity != identity && seat.identity != _route.owner)
                                 _returning.Add(Guid.ParseExact(seat.identity, "N"));
+                        if (HasSplit)
+                        {
+                            _players = _splitBaseline;
+                            ReserveSecondSeats();
+                            ResetSplit();
+                        }
                         ReconnectNative(next, true, allocation.data);
                         return;
                     }
@@ -557,7 +571,9 @@ public sealed partial class OverworldSessionHandoff
     string Candidate(Lobby lobby, string election, bool requireReady)
     {
         foreach (PartySeat seat in _checkpoint.seats)
-            if (seat.active && seat.identity != _route.owner && RelaySessionRoom.Eligible(lobby, seat.identity, election, requireReady))
+            if (seat.active && seat.identity != _route.owner &&
+                (!HasSplit || Array.IndexOf(_route.split.members, seat.identity) < 0) &&
+                RelaySessionRoom.Eligible(lobby, seat.identity, election, requireReady))
                 return seat.identity;
         return null;
     }
@@ -622,6 +638,14 @@ public sealed partial class OverworldSessionHandoff
     {
         _joining = false;
         ClearNativeLeg();
+        if (_secondLeg && !_explicitStop && _room != null && HasSplit)
+        {
+            if (host)
+                _finishedLeg = new RelaySessionRoom.RoundResult
+                    { version = _route.version, awards = Array.Empty<RelaySessionRoom.RoundAward>() };
+            ReportFailure(status + " Waiting for the party to reunite.");
+            return;
+        }
         if (!host && CanRecover && !_explicitStop && !RelaySessionRoom.IsTlsFailure(status) &&
             (Now < _recoveryDeadline || _recoveryDeadline == 0))
         {
@@ -647,6 +671,7 @@ public sealed partial class OverworldSessionHandoff
 
     void ClearPartyState()
     {
+        ResetSplit();
         _stagedTravel = null;
         _route = null;
         _checkpoint = null;

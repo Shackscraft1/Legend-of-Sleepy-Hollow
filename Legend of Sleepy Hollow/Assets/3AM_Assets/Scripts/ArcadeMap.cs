@@ -1,8 +1,7 @@
 using UnityEngine;
-using Unity.Netcode;
 using System.Collections.Generic;
 
-public class ArcadeMapUI : MonoBehaviour
+public class ArcadeMap : MonoBehaviour
 {
     [Header("Arcade Map Reference")]
     [SerializeField] private Transform arcadeMap;
@@ -19,8 +18,10 @@ public class ArcadeMapUI : MonoBehaviour
     [SerializeField] private RectTransform monsterTracker;
 
     [Header("Trackers")]
-    private Dictionary<ulong, RectTransform> playerTrackers = new Dictionary<ulong, RectTransform>();
-    private Dictionary<ulong, RectTransform> monsterTrackers = new Dictionary<ulong, RectTransform>();
+    private readonly Dictionary<ArcadePlayer, RectTransform> playerTrackers = new();
+    private readonly Dictionary<ArcadeMonster, RectTransform> monsterTrackers = new();
+    private readonly List<ArcadePlayer> removedPlayers = new();
+    private readonly List<ArcadeMonster> removedMonsters = new();
     
     private void Awake()
     {
@@ -29,78 +30,40 @@ public class ArcadeMapUI : MonoBehaviour
 
     private void Update()
     {
-        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
-        {
-            return;
-        }
-
-        TrackPlayers();
-
-        TrackMonsters();
+        TrackObjects(ArcadePlayer.SpawnedPlayers, playerTrackers, removedPlayers, playerTracker);
+        TrackObjects(ArcadeMonster.SpawnedMonsters, monsterTrackers, removedMonsters, monsterTracker);
     }
 
-    private void TrackPlayers()
+    private void TrackObjects<T>(HashSet<T> spawned, Dictionary<T, RectTransform> trackers,
+        List<T> removed, RectTransform template) where T : MonoBehaviour
     {
-        ArcadePlayer [] players = FindObjectsByType<ArcadePlayer>(FindObjectsSortMode.None);
-
-        List<ulong> activePlayers = new List<ulong>();
-
-        foreach (ArcadePlayer player in players)
+        foreach (T target in spawned)
         {
-            if (!player.IsSpawned)
+            if (!trackers.TryGetValue(target, out RectTransform tracker))
             {
-                continue;
+                tracker = Instantiate(template, arcadeMapRect);
+                tracker.localRotation = Quaternion.identity;
+                tracker.gameObject.SetActive(true);
+                trackers.Add(target, tracker);
             }
 
-            ulong playerId = player.NetworkObjectId;
-
-            activePlayers.Add(playerId);
-
-            if (!playerTrackers.ContainsKey(playerId))
-            {
-                RectTransform newPlayerTracker = Instantiate(playerTracker, arcadeMapRect);
-
-                newPlayerTracker.gameObject.SetActive(true);
-
-                playerTrackers.Add(playerId, newPlayerTracker);
-            }
-
-            UpdateTrackerPosition(player.transform, playerTrackers[playerId]);
+            UpdateTrackerPosition(target.transform, tracker);
         }
 
-        RemoveTrackers(playerTrackers, activePlayers);
-    }
-
-    private void TrackMonsters()
-    {
-        ArcadeMonster [] monsters = FindObjectsByType<ArcadeMonster>(FindObjectsSortMode.None);
-
-        List<ulong> activeMonsters = new List<ulong>();
-
-        foreach (ArcadeMonster monster in monsters)
+        foreach (T target in trackers.Keys)
         {
-            if (!monster.IsSpawned)
+            if (!spawned.Contains(target))
             {
-                continue;
+                removed.Add(target);
             }
-
-            ulong monsterId = monster.NetworkObjectId;
-
-            activeMonsters.Add(monsterId);
-
-            if (!monsterTrackers.ContainsKey(monsterId))
-            {
-                RectTransform newMonsterTracker = Instantiate(monsterTracker, arcadeMapRect);
-
-                newMonsterTracker.gameObject.SetActive(true);
-
-                monsterTrackers.Add(monsterId, newMonsterTracker);
-            }
-
-            UpdateTrackerPosition(monster.transform, monsterTrackers[monsterId]);
         }
 
-        RemoveTrackers(monsterTrackers, activeMonsters);
+        foreach (T target in removed)
+        {
+            Destroy(trackers[target].gameObject);
+            trackers.Remove(target);
+        }
+        removed.Clear();
     }
 
     private void UpdateTrackerPosition(Transform target, RectTransform tracker)
@@ -114,27 +77,5 @@ public class ArcadeMapUI : MonoBehaviour
         float arcadeY = y * arcadeMapRect.rect.height;
 
         tracker.anchoredPosition = new Vector2(arcadeX, arcadeY);
-
-        tracker.localRotation = Quaternion.identity;
-    }
-
-    private void RemoveTrackers(Dictionary<ulong, RectTransform> trackers, List<ulong> activeObjects)
-    {
-        List<ulong> removedObjects = new List<ulong>();
-
-        foreach (ulong objectId in trackers.Keys)
-        {
-            if (!activeObjects.Contains(objectId))
-            {
-                removedObjects.Add(objectId);
-            }
-        }
-
-        foreach (ulong objectId in removedObjects)
-        {
-            Destroy(trackers[objectId].gameObject);
-
-            trackers.Remove(objectId);
-        }
     }
 }

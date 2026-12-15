@@ -1,11 +1,15 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine.UI;
 using TMPro;
 
 public class ArcadePlayer : NetworkBehaviour
 {
+    internal static readonly HashSet<ArcadePlayer> SpawnedPlayers = new();
+
     [Header("Player Properties")]
     [SerializeField] private Camera playerCamera;
 
@@ -57,6 +61,14 @@ public class ArcadePlayer : NetworkBehaviour
     private ArcadeGameManager gameManager;
 
     private Rigidbody playerRigidbody;
+    private NetworkTransform networkTransform;
+    private float respawnProtectedUntil;
+    private Image runFill;
+    private Image flashlightFill;
+    private Image repairFill;
+    private int displayedFlashlightSeconds = -1;
+
+    internal bool CanBeCaught => IsSpawned && Time.time >= respawnProtectedUntil;
 
     private Vector2 moveInput;
 
@@ -76,12 +88,16 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions = new InputSystem_Actions();
 
         playerRigidbody = GetComponent<Rigidbody>();
+        networkTransform = GetComponent<NetworkTransform>();
 
         playerFlashlight.enabled = false;
     }
 
     public override void OnNetworkSpawn()
     {
+        SpawnedPlayers.Add(this);
+        gameManager = FindAnyObjectByType<ArcadeGameManager>();
+
         playerCamera.enabled = IsOwner;
 
         ArcadePlayerCamera cameraController = playerCamera.GetComponent<ArcadePlayerCamera>();
@@ -102,8 +118,6 @@ public class ArcadePlayer : NetworkBehaviour
             return;
         }
 
-        gameManager = FindAnyObjectByType<ArcadeGameManager>();
-
         runMeter.minValue = 0f;
         runMeter.maxValue = maxStamina;
         runMeter.value = currentStamina;
@@ -115,7 +129,7 @@ public class ArcadePlayer : NetworkBehaviour
         flashlightMeter.wholeNumbers = false;
         flashlightMeter.interactable = false;
 
-        flashlightLifeTMP.text = Mathf.CeilToInt(flashlightLife).ToString();
+        UpdateFlashlightText();
         flashlightLifeDeadTMP.gameObject.SetActive(false);
 
         availableArcadeMachineTMP.gameObject.SetActive(false);
@@ -131,9 +145,12 @@ public class ArcadePlayer : NetworkBehaviour
         repairMeter.interactable = false;
         repairMeter.gameObject.SetActive(false);
 
-        UpdateSliderColor(runMeter);
-        UpdateSliderColor(flashlightMeter);
-        UpdateSliderColor(repairMeter);
+        runFill = runMeter.fillRect != null ? runMeter.fillRect.GetComponent<Image>() : null;
+        flashlightFill = flashlightMeter.fillRect != null ? flashlightMeter.fillRect.GetComponent<Image>() : null;
+        repairFill = repairMeter.fillRect != null ? repairMeter.fillRect.GetComponent<Image>() : null;
+        UpdateSliderColor(runMeter, runFill);
+        UpdateSliderColor(flashlightMeter, flashlightFill);
+        UpdateSliderColor(repairMeter, repairFill);
 
         inputSystemActions.ArcadePlayer.Move.performed += OnMove;
         inputSystemActions.ArcadePlayer.Move.canceled += OnMove;
@@ -152,6 +169,7 @@ public class ArcadePlayer : NetworkBehaviour
     
     public override void OnNetworkDespawn()
     {
+        SpawnedPlayers.Remove(this);
         flashlightActive.OnValueChanged -= FlashlightUpdate;
 
         if (!IsOwner)
@@ -172,6 +190,31 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions.ArcadePlayer.Flash.performed -= OnFlash;
 
         inputSystemActions.Disable();
+    }
+
+    internal void RespawnAt(Transform spawnPoint)
+    {
+        if (!IsServer || !CanBeCaught)
+        {
+            return;
+        }
+
+        // Prevent adjacent monsters from catching this player while the owner applies the teleport.
+        respawnProtectedUntil = Time.time + 2f;
+        RespawnOwnerRpc(spawnPoint.position, spawnPoint.rotation);
+    }
+
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+    private void RespawnOwnerRpc(Vector3 position, Quaternion rotation)
+    {
+        playerRigidbody.linearVelocity = Vector3.zero;
+        playerRigidbody.angularVelocity = Vector3.zero;
+        playerRigidbody.position = position;
+        playerRigidbody.rotation = rotation;
+        jump = false;
+        repairingMachine = null;
+        networkTransform.Teleport(position, rotation, transform.localScale);
+        gameManager.ShowCaughtNotice();
     }
 
     private void Update()
@@ -298,7 +341,7 @@ public class ArcadePlayer : NetworkBehaviour
 
         runMeter.value = currentStamina;
 
-        UpdateSliderColor(runMeter);
+        UpdateSliderColor(runMeter, runFill);
     }
 
     private void UpdateFlashlight()
@@ -321,10 +364,20 @@ public class ArcadePlayer : NetworkBehaviour
             }
         }
     
-        flashlightLifeTMP.text = Mathf.CeilToInt(flashlightLife).ToString();
+        UpdateFlashlightText();
         flashlightMeter.value = flashlightLife;
     
-        UpdateSliderColor(flashlightMeter);
+        UpdateSliderColor(flashlightMeter, flashlightFill);
+    }
+
+    private void UpdateFlashlightText()
+    {
+        int remainingSeconds = Mathf.CeilToInt(flashlightLife);
+        if (remainingSeconds != displayedFlashlightSeconds)
+        {
+            displayedFlashlightSeconds = remainingSeconds;
+            flashlightLifeTMP.SetText("{0}", remainingSeconds);
+        }
     }
     
     private void UpdateRepair()
@@ -341,18 +394,12 @@ public class ArcadePlayer : NetworkBehaviour
         {
             repairMeter.value = machine.RepairProgress;
     
-            UpdateSliderColor(repairMeter);
+            UpdateSliderColor(repairMeter, repairFill);
         }
     }
     
-    private void UpdateSliderColor(Slider slider)
+    private void UpdateSliderColor(Slider slider, Image fill)
     {
-        if (slider.fillRect == null)
-        {
-            return;
-        }
-    
-        Image fill = slider.fillRect.GetComponent<Image>();
     
         if (fill == null)
         {
@@ -416,15 +463,14 @@ public class ArcadePlayer : NetworkBehaviour
     
     private ArcadeMachine FindClosestMachine()
     {
-        ArcadeMachine[] machines = FindObjectsByType<ArcadeMachine>(FindObjectsSortMode.None);
-    
+        var machines = gameManager.Machines;
         ArcadeMachine closestMachine = null;
     
-        float closestDistance = arcadeMachineInteractionRange;
+        float closestDistance = arcadeMachineInteractionRange * arcadeMachineInteractionRange;
     
         foreach (ArcadeMachine machine in machines)
         {
-            float repairDistance = Vector3.Distance(transform.position, machine.transform.position);
+            float repairDistance = (transform.position - machine.transform.position).sqrMagnitude;
     
             if (machine.IsSpawned && repairDistance <= closestDistance)
             {
@@ -486,16 +532,14 @@ public class ArcadePlayer : NetworkBehaviour
             return;
         }
         
-        ArcadeGameManager gameManager = FindAnyObjectByType<ArcadeGameManager>();
-        
         if (gameManager == null || !gameManager.GameStarted || gameManager.GameEnded)
         {
             return;
         }
         
-        float distance = Vector3.Distance(transform.position, machine.transform.position);
-        
-        if (distance > arcadeMachineInteractionRange)
+        float distance = (transform.position - machine.transform.position).sqrMagnitude;
+
+        if (distance > arcadeMachineInteractionRange * arcadeMachineInteractionRange)
         {
             return;
         }

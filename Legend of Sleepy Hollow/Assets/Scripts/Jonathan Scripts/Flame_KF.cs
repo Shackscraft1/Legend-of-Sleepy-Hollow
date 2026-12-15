@@ -5,30 +5,56 @@ using Unity.Netcode;
 
 public class Flame_KF : InteractFire_KF
 {
-    [SerializeField] ObjectType_KF _objectType;
-    // [SerializeField] AudioClip[] fireSounds;
-    // [SerializeField] AudioSource fireAudioSource;
-    // [SerializeField] float pitchVariation = 0.2f;
-    
-    public override bool CanExtinguish(ObjectType_KF _objectType)
+    [SerializeField, Min(0.1f)] private float relightDelay = 3f;
+    private readonly NetworkVariable<bool> lit = new(true);
+    private ParticleSystem flameParticles;
+    private float relightAt;
+
+    internal Collider TargetCollider { get; private set; }
+
+    private void Awake()
     {
-        //Debug.Log("Hit");
+        flameParticles = GetComponent<ParticleSystem>();
+        TargetCollider = GetComponent<Collider>();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        lit.OnValueChanged += UpdateFlame;
+        UpdateFlame(false, lit.Value);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        lit.OnValueChanged -= UpdateFlame;
+    }
+
+    public override bool CanExtinguish(ObjectType_KF aimedTarget) =>
+        IsSpawned && lit.Value && aimedTarget == ObjectType_KF.Flame;
+
+    internal bool TryExtinguish()
+    {
+        if (!IsServer || !CanExtinguish(ObjectType_KF.Flame))
+            return false;
+
+        relightAt = Time.time + relightDelay;
+        lit.Value = false;
         return true;
     }
 
-    // public override void OnNetworkDespawn()
-    // {
-    //     PlayFireAudio();
-    //     Debug.Log("fire audio");
-    // }
-    
-    // void PlayFireAudio()
-    // {
-    //     fireAudioSource.clip = fireSounds[Random.Range(0, fireSounds.Length)];
-    //     fireAudioSource.pitch = Random.Range(1 - pitchVariation, 1 + pitchVariation);
-    //     fireAudioSource.PlayOneShot(fireAudioSource.clip);
-    //     Debug.Log("water audio");
-    // }
-    
+    private void Update()
+    {
+        if (IsSpawned && IsServer && !lit.Value && Time.time >= relightAt)
+            lit.Value = true;
+    }
+
+    private void UpdateFlame(bool previous, bool burning)
+    {
+        TargetCollider.enabled = burning;
+        if (burning)
+            flameParticles.Play();
+        else
+            flameParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
 }
 

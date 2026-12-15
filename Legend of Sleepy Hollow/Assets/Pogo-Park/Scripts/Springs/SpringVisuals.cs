@@ -11,7 +11,9 @@ public class SpringVisuals : MonoBehaviour
     [SerializeField] float _compressionArrowScale = 0.5f;
     [SerializeField] float _releaseArrowScale = 0.2f;
     [SerializeField, Min(0.01f)] float _releaseDecayRate = 0.5f;
+#if UNITY_EDITOR
     [SerializeField, Min(0.1f)] float _arrowThickness = 3f;
+#endif
     [SerializeField, Min(0.01f)] float _arrowHeadLength = 0.25f;
     [SerializeField] Color _compressionColor = Color.red;
     [SerializeField] Color _releaseColor = Color.green;

@@ -59,36 +59,33 @@ public class SpringTimer : NetworkBehaviour
         _remainingTime.OnValueChanged += HandleRemainingTimeChanged;
         _state.OnValueChanged += HandleStateChanged;
 
-        if (IsServer)
+        if (IsServer) _state.Value = Waiting;
+        UpdateTimerText();
+    }
+
+    void StartRound()
+    {
+        if (Time.timeScale == 0f)
+            Time.timeScale = 1f;
+
+        _elapsedTime = 0f;
+        _lastLoggedSecond = -1;
+        _lastPublishedSecond = -1;
+
+        if (countdownTimer && countdownTime > 0f)
         {
-            if (Time.timeScale == 0f)
-                Time.timeScale = 1f;
-
-            _elapsedTime = 0f;
-            _lastLoggedSecond = -1;
-            _lastPublishedSecond = -1;
-
-            if (countdownTimer && countdownTime > 0f)
-            {
-                _serverRemainingTime = countdownTime;
-                _state.Value = Countdown;
-                _lastCountdownAudioSecond =
-                    Mathf.CeilToInt(_serverRemainingTime);
-            }
-            else
-            {
-                _serverRemainingTime = Mathf.Max(0f, timeLeft);
-                _state.Value = Running;
-            }
-
-            _remainingTime.Value = _serverRemainingTime;
-
-            if (_state.Value == Countdown)
-                CountdownAudioRpc(CountdownStartCue);
-            else
-                CountdownAudioRpc(CountdownGoCue);
+            _serverRemainingTime = countdownTime;
+            _state.Value = Countdown;
+            _lastCountdownAudioSecond = Mathf.CeilToInt(_serverRemainingTime);
+        }
+        else
+        {
+            _serverRemainingTime = Mathf.Max(0f, timeLeft);
+            _state.Value = Running;
         }
 
+        _remainingTime.Value = _serverRemainingTime;
+        CountdownAudioRpc(_state.Value == Countdown ? CountdownStartCue : CountdownGoCue);
         UpdateTimerText();
     }
 
@@ -105,6 +102,14 @@ public class SpringTimer : NetworkBehaviour
     {
         if (!IsSpawned || !IsServer)
             return;
+
+        if (_state.Value == Waiting)
+        {
+            if (OverworldSessionHandoff.Local is { } handoff &&
+                handoff.Manager == NetworkManager && !handoff.IsRoundReady) return;
+            StartRound();
+            return;
+        }
 
         if (_state.Value != Countdown && _state.Value != Running)
             return;
@@ -235,6 +240,18 @@ public class SpringTimer : NetworkBehaviour
             ? $"Starting in\n{displayedSeconds}"
             : $"Time\n{displayedSeconds / 60}:{displayedSeconds % 60:00}";
     }
+
+    internal RaceProgressTracker.PlayerProgress[] RoundResults { get; private set; }
+
+    internal void PublishRoundResults(RaceProgressTracker.PlayerProgress[] results)
+    {
+        RoundResults = results;
+        StopTimer();
+        RoundResultsRpc(results);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    void RoundResultsRpc(RaceProgressTracker.PlayerProgress[] results) => RoundResults = results;
 
     public void PlayPlayerFinishedSound(Vector3 position)
     {

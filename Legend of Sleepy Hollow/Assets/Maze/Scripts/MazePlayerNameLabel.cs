@@ -8,10 +8,23 @@ public class MazePlayerNameLabel : MonoBehaviour
     [SerializeField] float _heightAbovePlayer = 5f;
 
     NetworkObject _playerObject;
+    Transform _cameraTransform;
+    MazeCurseView _view;
+    Transform _labelTransform;
+    Vector3 _labelScale;
+    bool _mirrored;
 
     void Start()
     {
         _playerObject = GetComponentInParent<NetworkObject>();
+        Camera camera = Camera.main;
+        if (camera != null)
+        {
+            _cameraTransform = camera.transform;
+            camera.TryGetComponent(out _view);
+        }
+        _labelTransform = _label.transform;
+        _labelScale = _labelTransform.localScale;
         PlayerRoster.PlayerRosterUpdated += HandleRosterUpdated;
         ApplyText();
     }
@@ -36,13 +49,19 @@ public class MazePlayerNameLabel : MonoBehaviour
 
     void LateUpdate()
     {
-        Camera mainCamera = Camera.main;
-        if (mainCamera == null || _playerObject == null) return;
+        if (_cameraTransform == null || _playerObject == null) return;
 
         transform.position = _playerObject.transform.position + Vector3.up * _heightAbovePlayer;
+        _labelTransform.rotation = _cameraTransform.rotation;
 
-        Vector3 awayFromCamera = _label.transform.position - mainCamera.transform.position;
-        if (awayFromCamera.sqrMagnitude > 0.0001f)
-            _label.transform.rotation = Quaternion.LookRotation(awayFromCamera, mainCamera.transform.up);
+        bool mirrored = _view != null && _view.IsMirrored;
+        if (_mirrored != mirrored)
+        {
+            _mirrored = mirrored;
+            Vector3 scale = _labelScale;
+            if (mirrored)
+                scale.x = -scale.x;
+            _labelTransform.localScale = scale;
+        }
     }
 }

@@ -9,8 +9,9 @@ public class MoSpawnManager : MonoBehaviour
     public Transform spawnpoint3;
     public Transform spawnpoint4;
 
-    readonly Dictionary<ulong, int> clientSlots = new();
-    readonly HashSet<int> occupiedSlots = new();
+    readonly Dictionary<ulong, int> clientSlots = new(PlayerRoster.MaxPlayers);
+    readonly bool[] occupiedSlots = new bool[PlayerRoster.MaxPlayers];
+    Transform[] spawnPoints;
 
     [SerializeField]
     NetworkManager networkManager;
@@ -20,7 +21,7 @@ public class MoSpawnManager : MonoBehaviour
         if (networkManager == null)
             networkManager = FindFirstObjectByType<NetworkManager>();
 
-        AssignSlot(NetworkManager.ServerClientId, 0);
+        spawnPoints = new[] { spawnpoint1, spawnpoint2, spawnpoint3, spawnpoint4 };
     }
 
     void OnEnable()
@@ -35,68 +36,29 @@ public class MoSpawnManager : MonoBehaviour
             networkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
     }
 
-    public Vector3 GetSpawnPosition(ulong clientId)
+    internal bool TryGetSpawnPosition(ulong clientId, out Vector3 position)
     {
-        Transform[] spawnPoints = { spawnpoint1, spawnpoint2, spawnpoint3, spawnpoint4 };
-
-        if (!clientSlots.TryGetValue(clientId, out int spawnIndex))
+        if (!clientSlots.TryGetValue(clientId, out int slot))
         {
-            if (clientId == NetworkManager.ServerClientId)
+            slot = System.Array.IndexOf(occupiedSlots, false);
+            if (slot < 0)
             {
-                spawnIndex = 0;
-            }
-            else if (!TryGetNextSlot(out spawnIndex))
-            {
-                return transform.position;
+                position = default;
+                return false;
             }
 
-            AssignSlot(clientId, spawnIndex);
+            clientSlots.Add(clientId, slot);
+            occupiedSlots[slot] = true;
         }
 
-        return spawnPoints[spawnIndex].position;
+        position = spawnPoints[slot].position;
+        return true;
     }
 
-    public int GetSpawnIndex(Vector3 position)
+    internal void ReleaseSlot(ulong clientId)
     {
-        Transform[] spawnPoints = { spawnpoint1, spawnpoint2, spawnpoint3, spawnpoint4 };
-        int closestIndex = 0;
-        float closestDistance = float.MaxValue;
-
-        for (int i = 0; i < spawnPoints.Length; i++)
-        {
-            if (spawnPoints[i] == null)
-                continue;
-
-            float distance = (spawnPoints[i].position - position).sqrMagnitude;
-            if (distance < closestDistance)
-            {
-                closestDistance = distance;
-                closestIndex = i;
-            }
-        }
-        
-        return closestIndex;
-    }
-
-    bool TryGetNextSlot(out int slot)
-    {
-        for (int i = 1; i < 4; i++)
-        {
-            if (occupiedSlots.Contains(i))
-                continue;
-
-            slot = i;
-            return true;
-        }
-
-        slot = -1;
-        return false;
-    }
-
-    void AssignSlot(ulong clientId, int slot)
-    {
-        clientSlots[clientId] = slot;
-        occupiedSlots.Add(slot);
+        if (clientSlots.Remove(clientId, out int slot))
+            occupiedSlots[slot] = false;
     }
 
     void HandleClientDisconnected(ulong clientId)
@@ -104,15 +66,9 @@ public class MoSpawnManager : MonoBehaviour
         if (clientId == NetworkManager.ServerClientId)
         {
             clientSlots.Clear();
-            occupiedSlots.Clear();
-            AssignSlot(NetworkManager.ServerClientId, 0);
-            return;
+            System.Array.Clear(occupiedSlots, 0, occupiedSlots.Length);
         }
-
-        if (clientSlots.TryGetValue(clientId, out int slot))
-        {
-            clientSlots.Remove(clientId);
-            occupiedSlots.Remove(slot);
-        }
+        else
+            ReleaseSlot(clientId);
     }
 }

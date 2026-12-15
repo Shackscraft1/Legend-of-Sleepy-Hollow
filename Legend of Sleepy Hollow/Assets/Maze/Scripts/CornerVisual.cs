@@ -10,35 +10,27 @@ public class CornerVisual : MonoBehaviour
     Material _reachedMaterial;
 
     Renderer _renderer;
+    Material _unreachedMaterial;
     bool _isReached;
 
-    void Awake() => _renderer = GetComponent<Renderer>();
+    internal int Index => _cornerIndex;
 
-    public static bool MarkReached(int cornerIndex)
+    void Awake()
     {
-        bool found = false;
-        bool marked = false;
-        foreach (
-            CornerVisual corner in FindObjectsByType<CornerVisual>(
-                FindObjectsInactive.Exclude,
-                FindObjectsSortMode.None
-            )
-        )
-        {
-            if (corner._cornerIndex != cornerIndex)
-                continue;
-
-            found = true;
-            marked |= corner.SetReached();
-        }
-
-        if (!found)
-            Debug.LogWarning($"No visual configured for maze corner {cornerIndex}.");
-
-        return marked;
+        _renderer = GetComponent<Renderer>();
+        _unreachedMaterial = _renderer.sharedMaterial;
     }
 
-    bool SetReached()
+    internal void ResetReached()
+    {
+        if (!_isReached)
+            return;
+
+        _renderer.sharedMaterial = _unreachedMaterial;
+        _isReached = false;
+    }
+
+    internal bool SetReached()
     {
         if (_isReached)
             return false;

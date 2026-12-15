@@ -74,8 +74,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::KitchenTimer
   ShowTopMostFoldoutHeaderGroup: 1
   timer: 5
-  fireCount:
-    UpdateTraits:
-      MinSecondsBetweenUpdates: 0
-      MaxSecondsBetweenUpdates: 0
-    m_InternalValue: 0

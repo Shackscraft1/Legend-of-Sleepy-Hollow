@@ -11534,6 +11534,8 @@ GameObject:
   - component: {fileID: 1609691715}
   - component: {fileID: 1609691716}
   - component: {fileID: 1609691717}
+  - component: {fileID: 1609691718}
+  - component: {fileID: 1609691719}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -11598,7 +11600,38 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   statusText: {fileID: 1766341138}
   countdownToRace: {fileID: 577498123}
-  networkManager: {fileID: 773350616}
+  finishLine: {fileID: 1619101950}
+  course: {fileID: 1609691718}
+--- !u!114 &1609691718
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1609691714}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e139467e3b2c43dfbce845f5ad7c1374, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RaceCourse
+  path: {fileID: 1631352192}
+  startLine: {fileID: 779528054}
+  finishLine: {fileID: 1619101950}
+--- !u!114 &1609691719
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1609691714}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f28079a4d424ba3aac4dbdc61fe8a39, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RacePylons
+  obstacleRoot: {fileID: 1743681285}
+  marking: {fileID: 2100000, guid: 475e4af5acbcc41bb836cd03a0826eed, type: 2}
+  fabric: {fileID: 2100000, guid: ddce9a522847347f2994b1ae1cc5cae2, type: 2}
 --- !u!1 &1610599357
 GameObject:
   m_ObjectHideFlags: 0
@@ -11739,7 +11772,6 @@ GameObject:
   - component: {fileID: 1619101953}
   - component: {fileID: 1619101950}
   - component: {fileID: 1619101954}
-  - component: {fileID: 1619101955}
   m_Layer: 0
   m_Name: FinishLineTrigger
   m_TagString: Untagged
@@ -11775,8 +11807,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FinishLineTrigger
   ShowTopMostFoldoutHeaderGroup: 1
-  gameManager: {fileID: 1609691717}
-  sessionManager: {fileID: 760199245}
   finishLineText: {fileID: 336032104}
   finishLineSound: {fileID: 1619101954}
 --- !u!65 &1619101951
@@ -11973,27 +12003,6 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!114 &1619101955
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1619101948}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dbb360ec071fd41d7990a683d38a2cb9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SendAllPlayersBack
-  _overworldSceneName: OverworldJ
-  _overworldPlayerPrefab: {fileID: 1119141711471557126, guid: f1da9d5bf3c5736c79271b6bc71da17d, type: 3}
-  _mortalOverworldPlayerPrefab: {fileID: 5812966747555088641, guid: 9210ca7a6473f4b16a12664d9c844eaa, type: 3}
-  _ghostOverworldPlayerPrefab: {fileID: 5812966747555088641, guid: 817038d40fc414310b69827a1427ab94, type: 3}
-  _gameSessionPrefab: {fileID: 8476210188761981987, guid: b691c02226f03133dbe628aab1be35f5, type: 3}
-  _spawnApproval: {fileID: 238525398}
-  _raceTimer: {fileID: 0}
-  _returnWhenTimerExpires: 1
-  _returnDelaySeconds: 10
 --- !u!1 &1624073956
 GameObject:
   m_ObjectHideFlags: 0
@@ -12275,8 +12284,24 @@ PrefabInstance:
       value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
-      propertyPath: '_spacingsByRow.Array.data[5]'
-      value: 9.5
+      propertyPath: '_spacingsByRow.Array.data[0]'
+      value: 27.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+      propertyPath: '_spacingsByRow.Array.data[1]'
+      value: 27.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+      propertyPath: '_spacingsByRow.Array.data[2]'
+      value: 96
+      objectReference: {fileID: 0}
+    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+      propertyPath: '_spacingsByRow.Array.data[3]'
+      value: 96
+      objectReference: {fileID: 0}
+    - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+      propertyPath: '_spacingsByRow.Array.data[4]'
+      value: 96
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: _objectCountsByRow.Array.size
@@ -12292,23 +12317,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[0]'
-      value: 200
+      value: 55
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[1]'
-      value: 200
+      value: 55
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[2]'
-      value: 70
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[3]'
-      value: 70
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[4]'
-      value: 70
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 1376306197617219512, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
       propertyPath: '_objectCountsByRow.Array.data[5]'
@@ -12467,6 +12492,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+--- !u!114 &1631352192 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8520883645574369402, guid: 1d1009d0194754d90bd3c6e4af442553, type: 3}
+  m_PrefabInstance: {fileID: 1631352191}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01a1c56fe3c48e34582f5c0df2ad0b42, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Splines::SplinePath
 --- !u!1 &1635481843
 GameObject:
   m_ObjectHideFlags: 0

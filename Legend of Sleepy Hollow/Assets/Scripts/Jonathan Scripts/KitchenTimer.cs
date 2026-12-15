@@ -1,201 +1,211 @@
-using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.UI;
-using static UnityEngine.EventSystems.EventTrigger;
 public class KitchenTimer : NetworkBehaviour
 {
     [SerializeField] private float timer = 5f;
     [SerializeField] private float timerSwitch = 5f;
-    private NetworkVariable<float> timerSwitcher = new NetworkVariable<float>();
-    private NetworkVariable<float> timer1 = new NetworkVariable<float>();
-    private NetworkVariable<float> countDownTimer = new NetworkVariable<float>();
-    private NetworkVariable<bool> timerCheck = new NetworkVariable<bool>();
-    public NetworkVariable<int> fireCount = new NetworkVariable<int>();
-    public NetworkVariable<int> allScores = new NetworkVariable<int>();
+    [SerializeField, Min(1)] private int scoreCap = 20;
+    private readonly NetworkVariable<int> countdownSeconds = new(6);
+    private readonly NetworkVariable<int> roundSeconds = new();
+    private readonly NetworkVariable<bool> roundActive = new();
+    private readonly NetworkVariable<bool> roundEnded = new();
     [SerializeField] public TextMeshProUGUI textMeshProUGUI;
-    private int RNG;
-    private bool pointsAwarded = false;
-    private NetworkVariable<bool> winnerDecided = new NetworkVariable<bool>();
+    private readonly Dictionary<int, int> scores = new();
+    private float countdownRemaining;
+    private float roundRemaining;
+    private float returnRemaining;
+    private bool returned;
     [SerializeField] public TextMeshProUGUI timeText;
-    public NetworkVariable<bool> countDownStarter = new NetworkVariable<bool>();
+    internal bool RoundActive => IsSpawned && roundActive.Value && !roundEnded.Value;
     [SerializeField] public TextMeshProUGUI countDown;
     [SerializeField] private ReturnToOverworld returnToOverworld;
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+
+    internal Flame_KF[] Flames { get; private set; }
+
     public override void OnNetworkSpawn()
     {
         if (IsServer)
         {
-            winnerDecided.Value = false;
-            countDownTimer.Value = 6f;
-            countDownStarter.Value = false;
+            Flames = FindObjectsByType<Flame_KF>(FindObjectsSortMode.None);
+            countdownRemaining = 6f;
+            roundRemaining = timer;
+            returnRemaining = timerSwitch;
+            countdownSeconds.Value = 6;
+            roundSeconds.Value = Mathf.CeilToInt(timer);
         }
-        textMeshProUGUI.text = "";
-        textMeshProUGUI.gameObject.SetActive(false);
-        timer1.OnValueChanged += displayTime;
-        countDownTimer.OnValueChanged += displayCountdown;
-        countDownStarter.OnValueChanged += countDownFinish;
+
+        if (textMeshProUGUI != null)
+        {
+            textMeshProUGUI.gameObject.SetActive(false);
+        }
+        countdownSeconds.OnValueChanged += DisplayCountdown;
+        roundSeconds.OnValueChanged += DisplayTime;
+        roundActive.OnValueChanged += UpdateClockVisibility;
+        roundEnded.OnValueChanged += UpdateClockVisibility;
+        DisplayCountdown(0, countdownSeconds.Value);
+        DisplayTime(0, roundSeconds.Value);
+        UpdateClockVisibility(false, false);
     }
 
-    // Update is called once per frame
+    public override void OnNetworkDespawn()
+    {
+        countdownSeconds.OnValueChanged -= DisplayCountdown;
+        roundSeconds.OnValueChanged -= DisplayTime;
+        roundActive.OnValueChanged -= UpdateClockVisibility;
+        roundEnded.OnValueChanged -= UpdateClockVisibility;
+        scores.Clear();
+    }
+
     private void Update()
     {
-        if (!IsServer) return;
-
-        if (NetworkManager.Singleton.ConnectedClients.Count >= 2)
-        {
-            countDownTimer.Value -= Time.deltaTime;
-            if (countDownTimer.Value <= 0)
-            {
-                countDownTimer.Value = 0;
-                countDownStarter.Value = true;
-            }
-            //Debug.Log("Timer Ready!.");
-            if (!timerCheck.Value)
-            {
-                timer1.Value = timer;
-                timerCheck.Value = true;
-                timerSwitcher.Value = timerSwitch;
-            }
-        }
-        else
-        {
-            {
-                timerCheck.Value = false;
-                timer1.Value = timer;
-            }
-        }
-
-        if (winnerDecided.Value)
-        {
-            timerSwitcher.Value -= Time.deltaTime;
-            if (timerSwitcher.Value <= 0)
-            {
-                timerSwitcher.Value = 0;
-                returnToOverworld.ReturnToOverworldScene();
-            }
-        }
-
-        if (countDownStarter.Value)
-        {
-            timer1.Value -= Time.deltaTime;
-            if (timer1.Value <= 0) {
-                timer1.Value = 0;
-                timeText.gameObject.SetActive(false);
-                CheckWinner();
-            }
-        }
-    }
-    void countDownFinish(bool oldCheck, bool newCheck)
-    {
-        if (newCheck)
-        {
-            countDown.gameObject.SetActive(false);
-        }
-    }
-    void displayCountdown(float oldTimer, float timeToDisplay)
-    {
-        float time = Mathf.FloorToInt(timeToDisplay);
-        countDown.text = string.Format(time.ToString());
-    }
-    void displayTime(float oldTimer, float timeToDisplay)
-    {
-        float minutes = Mathf.FloorToInt(timeToDisplay / 60);
-        float seconds = Mathf.FloorToInt(timeToDisplay % 60);
-
-        timeText.text = string.Format("{0:00}:{1:00}", minutes, seconds);
-    }
-    public void CheckWinner()
-    {
-
-        if (!IsServer) return;
-
-        WaterGun_KF[] playerTotal = FindObjectsByType<WaterGun_KF>(FindObjectsSortMode.None);
-        List<WaterGun_KF> tieBreakerChecker = new  List<WaterGun_KF>();
-        int highestScore = -1; // set a base score
-        ulong winnerId = ulong.MaxValue;
-        bool tie = false;
-
-        foreach (WaterGun_KF player in playerTotal) //All players will go into a list. This will determine it all...
-        {
-            int score = player.playerScore.Value;
-            if (score > highestScore)
-            {
-                tieBreakerChecker.Clear();
-                tieBreakerChecker.Add(player);
-                highestScore = score;
-                winnerId = player.OwnerClientId; //the winner id.
-                tie = false;
-            } else if (score == highestScore)
-            {
-                tie = true;
-                tieBreakerChecker.Add(player);
-            }
-        }
-
-        if (tie)
-        {
-            Debug.Log("We need a tiebreaker");
-            RNG = Random.Range(0, tieBreakerChecker.Count);
-            Debug.Log(RNG);
-            winnerId = tieBreakerChecker[RNG].OwnerClientId;
-            winnerClientTieBreakerRpc(winnerId, highestScore);
-            winnerDecided.Value = true;
-
-        } else
-        {
-            winnerClientRpc(winnerId,highestScore);
-            winnerDecided.Value = true;
-        }
-    }
-
-    [Rpc(SendTo.ClientsAndHost)]
-    private void winnerClientRpc(ulong winnerId, int highestScore)
-    {
-        textMeshProUGUI.gameObject.SetActive(true);
-        var entry = PlayerRoster.Local?.FindByClientId(winnerId);
-        textMeshProUGUI.text = "Our Winner... " + entry.Value.Username + ". Their score was: " + highestScore;
-        AwardWinnerPoints(winnerId);
-    }
-
-    [Rpc(SendTo.ClientsAndHost)]
-    private void winnerClientTieBreakerRpc(ulong winnerId, int highestScore)
-    {
-        textMeshProUGUI.gameObject.SetActive(true);
-        var entry = PlayerRoster.Local?.FindByClientId(winnerId);
-        //textMeshProUGUI.text = "Our Winner... Player " + winnerId + ". Their score was: " + highestScore;
-        textMeshProUGUI.text = "TIE BREAKER! \n Through decision...The winner is: " + entry.Value.Username + ". \n Tiebreaker score was: " + highestScore;
-        AwardWinnerPoints(winnerId);
-    }
-
-    private void AwardWinnerPoints(ulong winnerClientId)
-    {
-        if (pointsAwarded)
+        if (!IsSpawned || !IsServer)
             return;
-        var entry = PlayerRoster.Local?.FindByClientId(winnerClientId);
-        if (!entry.HasValue)
+
+        if (roundEnded.Value)
         {
-            StartCoroutine(RetryAwardPoints(winnerClientId));
+            if (!returned && (returnRemaining -= Time.unscaledDeltaTime) <= 0f)
+            {
+                returned = true;
+                if (returnToOverworld != null)
+                    returnToOverworld.ReturnToOverworldScene();
+                else
+                    PlayerRoster.ReturnToOverworld();
+            }
             return;
         }
-        pointsAwarded = true;
-        PlayerRoster.AddPoints((int)winnerClientId, 100);
-        Debug.Log($"Awarded 100 points to {entry.Value.Username}");
 
+        if (!roundActive.Value)
+        {
+            if (!ReadyToStart())
+                return;
+
+            countdownRemaining = Mathf.Max(0f, countdownRemaining - Time.deltaTime);
+            countdownSeconds.Value = Mathf.CeilToInt(countdownRemaining);
+            if (countdownRemaining <= 0f)
+            {
+                foreach (ulong clientId in NetworkManager.ConnectedClientsIds)
+                {
+                    var player = PlayerRoster.Local?.FindByClientId(clientId);
+                    if (player.HasValue)
+                        RegisterPlayer(player.Value.PlayerId);
+                }
+                roundActive.Value = true;
+            }
+            return;
+        }
+
+        roundRemaining = Mathf.Max(0f, roundRemaining - Time.deltaTime);
+        roundSeconds.Value = Mathf.CeilToInt(roundRemaining);
+        if (roundRemaining <= 0f)
+            FinishRound();
     }
 
-    private System.Collections.IEnumerator RetryAwardPoints(ulong winnerClientId)
+    private bool ReadyToStart()
     {
-        yield return new WaitForSeconds(1f);
-        var entry = PlayerRoster.Local?.FindByClientId(winnerClientId);
-        if (!entry.HasValue)
+        var handoff = OverworldSessionHandoff.Local;
+        if (handoff != null && handoff.Manager == NetworkManager)
+            return handoff.IsRoundReady;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        return NetworkManager.ConnectedClientsIds.Count >= 1;
+#else
+        return NetworkManager.ConnectedClientsIds.Count >= 2;
+#endif
+    }
+
+    internal void RegisterPlayer(int playerId)
+    {
+        if (IsSpawned && IsServer && !roundEnded.Value)
+            scores.TryAdd(playerId, 0);
+    }
+
+    internal bool TryExtinguish(ulong clientId, Flame_KF flame)
+    {
+        if (!IsServer || !RoundActive)
+            return false;
+
+        var player = PlayerRoster.Local?.FindByClientId(clientId);
+        if (!player.HasValue || !flame.TryExtinguish())
+            return false;
+
+        int playerId = player.Value.PlayerId;
+        scores.TryGetValue(playerId, out int score);
+        scores[playerId] = ++score;
+        if (score >= scoreCap)
+            FinishRound();
+        return true;
+    }
+
+    private void FinishRound()
+    {
+        if (roundEnded.Value)
+            return;
+
+        roundEnded.Value = true;
+        roundActive.Value = false;
+        var ranked = new List<KeyValuePair<int, int>>(scores);
+        ranked.Sort((left, right) => right.Value.CompareTo(left.Value));
+
+        // As before, the server draws randomly for ties; now each tied group gets unique places.
+        bool usedTieBreaker = false;
+        for (int start = 0; start < ranked.Count;)
         {
-            yield break;
+            int end = start + 1;
+            while (end < ranked.Count && ranked[end].Value == ranked[start].Value)
+                end++;
+
+            for (int i = end - 1; i > start; i--)
+            {
+                int draw = Random.Range(start, i + 1);
+                (ranked[i], ranked[draw]) = (ranked[draw], ranked[i]);
+                usedTieBreaker = true;
+            }
+            start = end;
         }
-        pointsAwarded = true;
-        PlayerRoster.AddPoints((int)winnerClientId, 100);
-        Debug.Log($"Awarded 100 points to {entry.Value.Username}");
+
+        var result = new StringBuilder(usedTieBreaker ? "Results (ties drawn by lot)" : "Results");
+        for (int place = 0; place < ranked.Count && place < 4; place++)
+        {
+            var player = ranked[place];
+            int points = 100 - 25 * place;
+            PlayerRoster.AddPoints(player.Key, points);
+
+            var entry = PlayerRoster.Local?.FindByPlayerId(player.Key);
+            string username = entry?.Username ?? $"Player {player.Key}";
+            result.Append($"\n{place + 1}. {username}: {player.Value} fires (+{points} pts)");
+        }
+        ShowResultsRpc(result.ToString());
+    }
+
+    private void DisplayCountdown(int previous, int seconds)
+    {
+        if (countDown != null)
+            countDown.SetText("{0}", seconds);
+    }
+
+    private void DisplayTime(int previous, int seconds)
+    {
+        if (timeText != null)
+            timeText.text = $"{seconds / 60:00}:{seconds % 60:00}";
+    }
+
+    private void UpdateClockVisibility(bool previous, bool current)
+    {
+        if (countDown != null)
+            countDown.gameObject.SetActive(!roundActive.Value && !roundEnded.Value);
+        if (timeText != null)
+            timeText.gameObject.SetActive(!roundEnded.Value);
+    }
+
+    [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+    private void ShowResultsRpc(string result)
+    {
+        if (textMeshProUGUI == null)
+            return;
+
+        textMeshProUGUI.text = result;
+        textMeshProUGUI.gameObject.SetActive(true);
     }
 }

@@ -1,31 +1,17 @@
-using System.Collections.Generic;
 using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Serialization;
+using UnityEngine.InputSystem;
 
-/*
- * FollowCamera holds the camera at a fixed offset from a target. The offset is
- * set in the inspector; only the owning player moves its local camera.
- *
- * Updated to now be able to zoom in the camera, will be updated even later.
- * Updated to now instead be hooked to a cinemachine camera that keeps all players in view.
- */
 public class SpringCameraFollow : MonoBehaviour
 {
     [SerializeField] CinemachineCamera _cinemachineCamera;
     [SerializeField] CinemachineTargetGroup _targetGroup;
-    [SerializeField] Transform _middleTarget;
-    [SerializeField, Min(0f)] float _playerWeight = 1f;
-    [SerializeField, Min(0f)] float _playerRadius = 5.5f;
-    [FormerlySerializedAs("_finishLineWeight")]
-    [SerializeField, Min(0f)] float _mapFocusWeight = 0.35f;
-    [FormerlySerializedAs("_finishLineRadius")]
-    [SerializeField, Min(0f)] float _mapFocusRadius = 6f;
+    [SerializeField] Transform _startTarget;
+    [SerializeField, Min(0.1f)] float _playerRadius = 2.5f;
 
-    readonly HashSet<Transform> _trackedPlayers = new();
-    readonly HashSet<Transform> _playersThisFrame = new();
-    readonly List<Transform> _playersToRemove = new();
+    CinemachineGroupFraming _groupFraming;
+    bool _showAllPlayers;
 
     void Awake()
     {
@@ -49,68 +35,65 @@ public class SpringCameraFollow : MonoBehaviour
             return;
         }
 
-        _cinemachineCamera.Follow = _targetGroup.transform;
-        _cinemachineCamera.LookAt = _targetGroup.transform;
+        _targetGroup.Targets.Clear();
 
-        if (_middleTarget != null)
-        {
-            if (_targetGroup.FindMember(_middleTarget) >= 0)
-                _targetGroup.RemoveMember(_middleTarget);
-
-            _targetGroup.AddMember(_middleTarget, _mapFocusWeight, _mapFocusRadius);
-        }
+        _groupFraming = _cinemachineCamera.GetComponent<CinemachineGroupFraming>();
+        SetTarget(_startTarget, false);
     }
 
     void Update()
     {
-        _playersThisFrame.Clear();
+        NetworkManager manager = NetworkManager.Singleton;
+        NetworkSpawnManager spawnManager = manager != null && manager.IsListening
+            ? manager.SpawnManager
+            : null;
+        NetworkObject localPlayer = spawnManager?.GetLocalPlayerObject();
+        Transform ownedTarget = localPlayer != null && localPlayer.IsSpawned &&
+            localPlayer.IsOwner && localPlayer.TryGetComponent<SpringPlayerMovementInput>(out _)
+            ? localPlayer.transform
+            : null;
 
-        NetworkManager networkManager = NetworkManager.Singleton;
+        if (Keyboard.current?.zKey.wasPressedThisFrame == true && ownedTarget != null)
+            _showAllPlayers = !_showAllPlayers;
 
-        if (networkManager != null && networkManager.IsListening)
+        if (!_showAllPlayers || ownedTarget == null)
         {
-            foreach (NetworkObject networkObject in networkManager.SpawnManager.SpawnedObjectsList)
-            {
-                if (networkObject == null ||
-                    !networkObject.IsPlayerObject ||
-                    !networkObject.TryGetComponent(out SpringPlayerMovementInput player))
-                {
-                    continue;
-                }
-
-                Transform playerTransform = networkObject.transform;
-                _playersThisFrame.Add(playerTransform);
-
-                if (_trackedPlayers.Add(playerTransform))
-                {
-                    if (_targetGroup.FindMember(playerTransform) >= 0)
-                        _targetGroup.RemoveMember(playerTransform);
-
-                    _targetGroup.AddMember(
-                        playerTransform,
-                        _playerWeight,
-                        _playerRadius);
-                }
-            }
+            SetTarget(ownedTarget != null ? ownedTarget : _startTarget, false);
+            return;
         }
 
-        _playersToRemove.Clear();
-
-        foreach (Transform playerTransform in _trackedPlayers)
+        // Only build the group in the explicitly selected overview mode.
+        int count = 0;
+        foreach (NetworkObject player in spawnManager.SpawnedObjectsList)
         {
-            if (playerTransform == null ||
-                !_playersThisFrame.Contains(playerTransform))
-            {
-                _playersToRemove.Add(playerTransform);
-            }
+            if (player == null || !player.IsPlayerObject ||
+                !player.TryGetComponent<SpringPlayerMovementInput>(out _))
+                continue;
+
+            if (count == _targetGroup.Targets.Count)
+                _targetGroup.AddMember(player.transform, 1f, _playerRadius);
+            else
+                _targetGroup.Targets[count].Object = player.transform;
+            count++;
         }
 
-        foreach (Transform playerTransform in _playersToRemove)
-        {
-            if (playerTransform != null)
-                _targetGroup.RemoveMember(playerTransform);
+        if (count < _targetGroup.Targets.Count)
+            _targetGroup.Targets.RemoveRange(count, _targetGroup.Targets.Count - count);
 
-            _trackedPlayers.Remove(playerTransform);
-        }
+        SetTarget(_targetGroup.transform, true);
+    }
+
+    void SetTarget(Transform target, bool frameGroup)
+    {
+        if (_targetGroup.enabled != frameGroup)
+            _targetGroup.enabled = frameGroup;
+        if (_groupFraming != null && _groupFraming.enabled != frameGroup)
+            _groupFraming.enabled = frameGroup;
+
+        if (_cinemachineCamera.Follow == target)
+            return;
+
+        _cinemachineCamera.Follow = target;
+        _cinemachineCamera.PreviousStateIsValid = false;
     }
 }

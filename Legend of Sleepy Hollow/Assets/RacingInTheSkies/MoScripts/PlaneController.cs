@@ -2,7 +2,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PlaneControllers : NetworkBehaviour
+public class PlaneController : NetworkBehaviour
 {
     [SerializeField] Rigidbody rb;
 
@@ -24,353 +24,179 @@ public class PlaneControllers : NetworkBehaviour
     [SerializeField, Min(0f)] float verticalAcceleration = 12f;
     [SerializeField, Min(0f)] float maximumVerticalSpeed = 12f;
 
-    RacingGameManager racingGameManager;
+    const byte Climb = 1, Dive = 2, Left = 4, Right = 8, Boost = 16, Brake = 32;
+    internal const int Racing = -1;
 
+    readonly NetworkVariable<int> result = new(Racing);
+    RacingGameManager racingGameManager;
+    RaceCourse course;
+    AudioSource engine;
     Quaternion startingRotation;
     float yawDegrees;
     float pitchDegrees;
     float bankDegrees;
-    float savedYVelocity;
-    float currentForwardSpeed;
-    bool hasStartedMoving;
-    bool rotationInitialized;
+    float verticalVelocity;
+    float forwardSpeed;
+    byte input;
+    byte lastSentInput;
+    bool engineRunning;
+
+    internal Vector3 Position => rb.position;
+    internal bool IsRacing => course != null && result.Value == Racing;
 
     void Awake()
     {
-        InitializeReferences();
-        InitializeRotation();
+        if (rb == null)
+            rb = GetComponent<Rigidbody>();
+        engine = GetComponent<AudioSource>();
     }
 
     public override void OnNetworkSpawn()
     {
-        InitializeReferences();
-        InitializeRotation();
-    }
-
-    void InitializeReferences()
-    {
-        if (rb == null)
-            rb = GetComponent<Rigidbody>();
-
-        if (racingGameManager == null)
-            racingGameManager = FindFirstObjectByType<RacingGameManager>();
-
-        if (rb == null)
-        {
-            Debug.LogError(
-                "PlaneControllers needs a Rigidbody on the same GameObject.",
-                this);
-
-            enabled = false;
-        }
-    }
-
-    void InitializeRotation()
-    {
-        if (rb == null)
-            return;
-
+        racingGameManager = RacingGameManager.Active;
         startingRotation = rb.rotation;
-
-        if (!IsValidQuaternion(startingRotation))
-            startingRotation = Quaternion.identity;
-        else
-            startingRotation = startingRotation.normalized;
-
-        yawDegrees = 0f;
-        pitchDegrees = 0f;
-        bankDegrees = 0f;
-        rotationInitialized = true;
-    }
-    
-    void FixedUpdate()
-    {
-        if (!IsOwner || rb == null)
-            return;
-
-        if (!rotationInitialized)
-            InitializeRotation();
-
-        if (!rotationInitialized)
-            return;
-
-        if (racingGameManager == null)
-            racingGameManager = FindFirstObjectByType<RacingGameManager>();
-
-        if (racingGameManager == null || !racingGameManager.IsRaceStarted)
-            return;
-
-        float deltaTime = Time.fixedDeltaTime;
-
-        if (!hasStartedMoving)
+        forwardSpeed = Mathf.Max(0f, speed.x);
+        input = lastSentInput = 0;
+        if (IsOwner)
         {
-            currentForwardSpeed = Mathf.Max(0f, speed.x);
-            hasStartedMoving = true;
+            racingGameManager.SetLocalPlane(this);
+            result.OnValueChanged += OnResultChanged;
+            if (result.Value != Racing)
+                racingGameManager.ShowResult(this, result.Value);
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        result.OnValueChanged -= OnResultChanged;
+        if (racingGameManager != null)
+            racingGameManager.RemoveLocalPlane(this);
+        if (engine != null)
+            engine.Stop();
+        engineRunning = false;
+        course = null;
+    }
+
+    internal void EnterRace(RaceCourse activeCourse) => course = activeCourse;
+
+    internal void SetResult(int score)
+    {
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.constraints = RigidbodyConstraints.FreezeAll;
+        GetComponent<BoxCollider>().enabled = false;
+        result.Value = score;
+    }
+
+    void OnResultChanged(int _, int score) => racingGameManager.ShowResult(this, score);
+
+    void Update()
+    {
+        if (!IsSpawned)
+            return;
+
+        bool flying = racingGameManager.IsRaceStarted && result.Value == Racing;
+        if (engine != null && flying != engineRunning)
+        {
+            engineRunning = flying;
+            if (flying)
+                engine.Play();
+            else
+                engine.Stop();
         }
 
+        if (!IsOwner || !flying)
+            return;
+
+        byte controls = 0;
         Keyboard keyboard = Keyboard.current;
-
-        float pitchInput = 0f;
-        float turnInput = 0f;
-        bool boostHeld = false;
-        bool brakeHeld = false;
-
         if (keyboard != null)
         {
-            pitchInput =
-                (keyboard.wKey.isPressed ? 1f : 0f) -
-                (keyboard.sKey.isPressed ? 1f : 0f);
-
-            turnInput =
-                (keyboard.dKey.isPressed ? 1f : 0f) -
-                (keyboard.aKey.isPressed ? 1f : 0f);
-
-            boostHeld = keyboard.spaceKey.isPressed;
-            brakeHeld = keyboard.bKey.isPressed;
+            if (keyboard.wKey.isPressed) controls |= Climb;
+            if (keyboard.sKey.isPressed) controls |= Dive;
+            if (keyboard.aKey.isPressed) controls |= Left;
+            if (keyboard.dKey.isPressed) controls |= Right;
+            if (keyboard.spaceKey.isPressed) controls |= Boost;
+            if (keyboard.bKey.isPressed) controls |= Brake;
         }
 
-        // D turns right, A turns left
-        yawDegrees += turnInput * turnSpeedDegreesPerSecond * deltaTime;
+        if (controls == lastSentInput)
+            return;
+        lastSentInput = controls;
+        if (IsServer)
+            input = controls;
+        else
+            SetControlInputRpc(controls);
+    }
 
-        // W pitches up, S pitches down
-        pitchDegrees = Mathf.Clamp(
-            pitchDegrees + pitchInput * pitchSpeedDegreesPerSecond * deltaTime,
-            -maximumPitchDegrees,
-            maximumPitchDegrees);
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    void SetControlInputRpc(byte controls)
+    {
+        if (IsRacing)
+            input = controls;
+    }
 
-        // Bank into the turn, then return toward level when steering stops
-        float targetBank = -turnInput * maximumBankDegrees;
-        bankDegrees = Mathf.MoveTowards(
-            bankDegrees,
-            targetBank,
-            bankResponseDegreesPerSecond * deltaTime);
+    void FixedUpdate()
+    {
+        if (!IsSpawned || !IsServer || !IsRacing || !racingGameManager.IsRaceStarted)
+            return;
+
+        float dt = Time.fixedDeltaTime;
+        int pitchInput = ((input & Climb) != 0 ? 1 : 0) - ((input & Dive) != 0 ? 1 : 0);
+        int turnInput = ((input & Right) != 0 ? 1 : 0) - ((input & Left) != 0 ? 1 : 0);
+        yawDegrees = Mathf.Repeat(yawDegrees + turnInput * turnSpeedDegreesPerSecond * dt, 360f);
+        pitchDegrees = Mathf.Clamp(pitchDegrees + pitchInput * pitchSpeedDegreesPerSecond * dt,
+            -maximumPitchDegrees, maximumPitchDegrees);
+        bankDegrees = Mathf.MoveTowards(bankDegrees, -turnInput * maximumBankDegrees,
+            bankResponseDegreesPerSecond * dt);
 
         // The plane model's nose points along local +X.
-        Quaternion targetRotation =
-            startingRotation *
-            Quaternion.AngleAxis(yawDegrees, Vector3.up) *
-            Quaternion.AngleAxis(pitchDegrees, Vector3.forward) *
-            Quaternion.AngleAxis(bankDegrees, Vector3.right);
-
-        if (!IsValidQuaternion(targetRotation))
-        {
-            Debug.LogError(
-                "PlaneControllers calculated an invalid rotation. Resetting its rotation controls.",
-                this);
-
-            yawDegrees = 0f;
-            pitchDegrees = 0f;
-            bankDegrees = 0f;
-            targetRotation = startingRotation;
-        }
-
-        targetRotation = targetRotation.normalized;
-
-        // Prevent collisions from adding uncontrolled spinning
+        Quaternion targetRotation = startingRotation
+            * Quaternion.AngleAxis(yawDegrees, Vector3.up)
+            * Quaternion.AngleAxis(pitchDegrees, Vector3.forward)
+            * Quaternion.AngleAxis(bankDegrees, Vector3.right);
         rb.angularVelocity = Vector3.zero;
         rb.MoveRotation(targetRotation);
 
-        // Keep altitude control independent from forward steering
-        if (pitchInput != 0f)
-        {
-            savedYVelocity += pitchInput * verticalAcceleration * deltaTime;
-            savedYVelocity = Mathf.Clamp(
-                savedYVelocity,
-                -maximumVerticalSpeed,
-                maximumVerticalSpeed);
-        }
+        verticalVelocity = Mathf.Clamp(verticalVelocity + pitchInput * verticalAcceleration * dt,
+            -maximumVerticalSpeed, maximumVerticalSpeed);
+        float cruise = Mathf.Max(0f, speed.x);
+        float targetSpeed = (input & (Boost | Brake)) == Boost ? Mathf.Max(cruise, topSpeed.x) : cruise;
+        float acceleration = targetSpeed > forwardSpeed ? throttleAcceleration : brakeAcceleration;
+        forwardSpeed = Mathf.MoveTowards(forwardSpeed, targetSpeed, acceleration * dt);
 
-        float cruiseSpeed = Mathf.Max(0f, speed.x);
-        float maximumForwardSpeed = Mathf.Max(cruiseSpeed, topSpeed.x);
+        Vector3 heading = targetRotation * Vector3.right;
+        heading.y = 0f;
+        Vector3 velocity = rb.linearVelocity;
+        velocity.y = 0f;
+        velocity = Vector3.MoveTowards(velocity, heading.normalized * forwardSpeed, horizontalAcceleration * dt);
+        velocity.y = verticalVelocity;
 
-        float targetForwardSpeed = cruiseSpeed;
-        if (boostHeld && !brakeHeld)
-            targetForwardSpeed = maximumForwardSpeed;
-
-        float speedChangeRate =
-            targetForwardSpeed > currentForwardSpeed
-                ? throttleAcceleration
-                : brakeAcceleration;
-
-        currentForwardSpeed = Mathf.MoveTowards(
-            currentForwardSpeed,
-            targetForwardSpeed,
-            speedChangeRate * deltaTime);
-
-        // Follow the controlled heading instead of letting collisions
-        // permanently redirect the plane's forward velocity
-        Vector3 horizontalForward = targetRotation * Vector3.right;
-        horizontalForward.y = 0f;
-
-        if (horizontalForward.sqrMagnitude > 0.001f)
-            horizontalForward.Normalize();
-        else
-            horizontalForward = Vector3.right;
-
-        Vector3 targetHorizontalVelocity =
-            horizontalForward * currentForwardSpeed;
-
-        Vector3 currentHorizontalVelocity =
-            new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-
-        Vector3 newHorizontalVelocity = Vector3.MoveTowards(
-            currentHorizontalVelocity,
-            targetHorizontalVelocity,
-            horizontalAcceleration * deltaTime);
-
-        rb.linearVelocity = new Vector3(
-            newHorizontalVelocity.x,
-            savedYVelocity,
-            newHorizontalVelocity.z);
+        Vector3 position = course.Constrain(rb.position);
+        if (position != rb.position)
+            rb.position = position;
+        Vector3 predicted = position + velocity * dt;
+        Vector3 bounded = course.Constrain(predicted);
+        if (bounded.y != predicted.y)
+            verticalVelocity = 0f;
+        rb.linearVelocity = (bounded - position) / dt;
     }
 
-    static bool IsValidQuaternion(Quaternion rotation)
+    void OnCollisionEnter(Collision collision) => StopClimbAtSurface(collision);
+    void OnCollisionStay(Collision collision) => StopClimbAtSurface(collision);
+
+    void StopClimbAtSurface(Collision collision)
     {
-        if (float.IsNaN(rotation.x) || float.IsInfinity(rotation.x) ||
-            float.IsNaN(rotation.y) || float.IsInfinity(rotation.y) ||
-            float.IsNaN(rotation.z) || float.IsInfinity(rotation.z) ||
-            float.IsNaN(rotation.w) || float.IsInfinity(rotation.w))
+        // Do not carry a climb/dive through a solid ceiling panel or the ground.
+        if (!IsServer || !IsRacing || verticalVelocity == 0f)
+            return;
+        for (int i = 0; i < collision.contactCount; i++)
         {
-            return false;
+            if (collision.GetContact(i).normal.y * Mathf.Sign(verticalVelocity) < -0.5f)
+            {
+                verticalVelocity = 0f;
+                return;
+            }
         }
-
-        float magnitudeSquared =
-            rotation.x * rotation.x +
-            rotation.y * rotation.y +
-            rotation.z * rotation.z +
-            rotation.w * rotation.w;
-
-        return magnitudeSquared > 0.000001f;
     }
 }
-
-    
-// using System;
-// using TMPro;
-// using Unity.Netcode;
-// using Unity.Netcode.Components;
-// using Unity.VisualScripting;
-// using UnityEngine;
-// using UnityEngine.InputSystem;
-//
-// public class PlaneControllers : NetworkBehaviour
-// {
-//     [SerializeField] private Rigidbody rb;
-//     // [SerializeField] private NetworkRigidbody rb;
-//     [SerializeField] private Vector3 speed = new Vector3(10f, 0f, 0f);
-//     [SerializeField] private Vector3 topSpeed = new Vector3(20f, 0f, 0f);
-//     // how fast the plane goes
-//     // the rate of altitude change
-//     private Vector3 verticalSpeed = new Vector3(0f, 0f, 1f);
-//     // the bank angle of the plane
-//     private Vector3 bankRotation = new Vector3(5f, 0f, 0f);
-//     // the heading of the plane
-//     private Vector3 yawHeading = new Vector3(0f, 1f, 0f);
-//     float savedYVelocity = 0.0f;
-//     RacingGameManager racingGameManager;
-//     bool hasStartedMoving = false;
-//     
-//     void Start()
-//     {
-//         if (!IsOwner) return;
-//         
-//         rb = GetComponent<Rigidbody>();
-//         racingGameManager = FindObjectOfType<RacingGameManager>();
-//     }
-//     private void FixedUpdate()
-//     {
-//         if (!IsOwner) return;
-//         
-//         if (racingGameManager == null) return;
-//         
-//         if (racingGameManager.IsRaceStarted == false) return;
-//         
-//         // plane starts going for the first time
-//         if (racingGameManager.IsRaceStarted && !hasStartedMoving)
-//         {
-//             rb.linearVelocity = speed;
-//             hasStartedMoving = true;
-//         }
-//         if (hasStartedMoving)
-//         {
-//             // Debug.Log("Race started: " + raceStarted);
-//             // Debug.Log("Altitude: " + rb.position.y);
-//             // Debug.Log("Move Speed: " + rb.linearVelocity.x);
-//             // Debug.Log("Vertical Speed: " + rb.angularVelocity.z);
-//             // Debug.Log("Heading : "  + rb.rotation.y);
-//             // This is to prevent the plane from pitching farther
-//             // without pressing any buttons
-//             rb.angularVelocity = new Vector3(0f, 0f, 0f);
-//         
-//             // Rotation z changes nose pitch
-//             // positive faces up and negative faces down
-//             // plane goes up
-//             if (Keyboard.current.wKey.isPressed)
-//             {
-//                 // feels faster and more immediate
-//                 rb.linearVelocity += transform.up;
-//                 savedYVelocity = rb.linearVelocity.y;
-//                 // feels less effective and slower
-//             
-//                 rb.angularVelocity += verticalSpeed;
-//                 // goes up and up without stopping
-//                 // rb.angularVelocity = verticalSpeed;
-//             }
-//         
-//             // plane goes down
-//             if (Keyboard.current.sKey.isPressed)
-//             {
-//                 // feels faster and more immediate
-//                 rb.linearVelocity -= transform.up;
-//                 savedYVelocity = rb.linearVelocity.y;
-//                 // feels less effective and slower
-//                 // rb.linearVelocity = -transform.up;
-//             
-//                 rb.angularVelocity -= verticalSpeed;
-//                 // goes down and down without stopping
-//                 // rb.angularVelocity = -verticalSpeed;
-//             }
-//         
-//             // plane turns right or left in the z direction
-//             // Rotation x makes the plane bank
-//             // Positive is to the left and negative is to the right
-//             // plane goes to the right 
-//             // the change of the heading is
-//             // positive y to the right and negative to the left
-//             if (Keyboard.current.dKey.isPressed)
-//             {
-//                 // bank angle
-//                 // rb.angularVelocity -= transform.right;
-//                 rb.angularVelocity -= bankRotation * 2f;
-//             
-//                 // yaw heading
-//                 // rb.angularVelocity += transform.up;
-//                 rb.angularVelocity += yawHeading * 2f;
-//             
-//             }
-//             // plane goes to the left
-//             if (Keyboard.current.aKey.isPressed)
-//             {
-//                 // bank angle 
-//                 // rb.angularVelocity += transform.right;
-//                 rb.angularVelocity += bankRotation * 2f;
-//             
-//                 // yaw heading
-//                 // rb.angularVelocity -= transform.up;
-//                 rb.angularVelocity -= yawHeading * 2f;
-//             }
-//         
-//             Vector3 horizontalVelocity = new Vector3(rb.linearVelocity.x, 0.0f,  rb.linearVelocity.z);
-//             Vector3 targetHorizontalVelocity = new Vector3(transform.right.x * speed.x, 0.0f, transform.right.z * speed.x);
-//             Vector3 horizontal = Vector3.MoveTowards(horizontalVelocity, targetHorizontalVelocity, Time.fixedDeltaTime);
-//             horizontal.y = savedYVelocity;
-//             rb.linearVelocity = horizontal;
-//         
-//             // The space button will give the plane
-//             // temporary boost as long as the space button
-//             // is held or
-//             // a gradual boost until you hit top speed
-//             }
-//         }
-//     }
-// }

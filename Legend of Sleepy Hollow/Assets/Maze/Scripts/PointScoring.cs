@@ -1,33 +1,22 @@
-using UnityEngine;
+using System.Collections.Generic;
 
-public static class PointScoring
+internal sealed class PointScoring
 {
-    const int pointsMult = 25;
-    const int WinnerPoints = 4;
+    internal const int PointsPerCorner = 25;
+    internal const int FinishPoints = 100;
+    readonly Dictionary<int, int> _bestByPlayerId = new(PlayerRoster.MaxPlayers);
 
-    public static void AwardMatchPoints(ulong winnerClientId)
+    internal void Reset() => _bestByPlayerId.Clear();
+
+    internal void Record(int playerId, int points)
     {
-        PlayerRoster roster = PlayerRoster.Local;
+        if (!_bestByPlayerId.TryGetValue(playerId, out int previous) || points > previous)
+            _bestByPlayerId[playerId] = points;
+    }
 
-        MazePlayerController[] players = Object.FindObjectsByType<MazePlayerController>(
-            FindObjectsInactive.Exclude,
-            FindObjectsSortMode.None
-        );
-        foreach (MazePlayerController player in players)
-        {
-            if (!player.IsSpawned)
-                continue;
-
-            ulong clientId = player.OwnerClientId;
-            bool isWinner = clientId == winnerClientId;
-
-            int points = isWinner ? WinnerPoints : player.CornersTouched;
-            if (points <= 0)
-                continue;
-
-            PlayerRosterEntry? entry = roster.FindByClientId(clientId);
-
-            PlayerRoster.AddPoints(entry.Value.PlayerId, points * pointsMult);
-        }
+    internal void AwardMatchPoints()
+    {
+        foreach (var result in _bestByPlayerId)
+            PlayerRoster.AddPoints(result.Key, result.Value);
     }
 }

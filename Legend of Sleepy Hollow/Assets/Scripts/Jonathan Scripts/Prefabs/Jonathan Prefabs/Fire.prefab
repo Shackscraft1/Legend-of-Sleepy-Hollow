@@ -4900,9 +4900,9 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4efbd95a6ab4bf24e9fb10d3c71280b5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NewMonoBehaviourScript
+  m_EditorClassIdentifier: Assembly-CSharp::Flame_KF
   ShowTopMostFoldoutHeaderGroup: 1
-  _objectType: 1
+  relightDelay: 3
 --- !u!82 &5185022596709901488
 AudioSource:
   m_ObjectHideFlags: 0

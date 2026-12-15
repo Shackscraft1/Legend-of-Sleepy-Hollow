@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 
@@ -21,6 +22,9 @@ public class ArcadeMachine : NetworkBehaviour
     private float repairReduction = 0.1f;
     private float lastRepairPress;
     private float repairStartTime;
+    private readonly Dictionary<int, float> repairContributions = new();
+    private readonly List<int> contributingPlayerIds = new();
+    private float progressAtLastPress;
 
     private NetworkVariable<float> repairProgress = new NetworkVariable<float>(0f);
 
@@ -28,6 +32,7 @@ public class ArcadeMachine : NetworkBehaviour
 
     [Header("Monster Spawn Properties")]
     public float spawnTimer = 30f;
+    private NetworkObject activeMonster;
 
     [Header("Arcade Machine Audio")]
     [SerializeField] private AudioSource fixedSound;
@@ -54,6 +59,9 @@ public class ArcadeMachine : NetworkBehaviour
     {
         machineFixed.OnValueChanged -= UpdateArcadeModels;
         machineFixed.OnValueChanged -= PlayFixedSound;
+        repairContributions.Clear();
+        contributingPlayerIds.Clear();
+        progressAtLastPress = 0f;
     }
 
     private void Update()
@@ -68,10 +76,9 @@ public class ArcadeMachine : NetworkBehaviour
             return;
         }
 
-        if (Time.time - lastRepairPress > 0.5f)
+        if (repairProgress.Value > 0f && Time.time - lastRepairPress > 0.5f)
         {
-            repairProgress.Value -= repairReduction * Time.deltaTime;
-            repairProgress.Value = Mathf.Max(0f, repairProgress.Value);
+            repairProgress.Value = Mathf.Max(0f, repairProgress.Value - repairReduction * Time.deltaTime);
         }
 
         spawnTimer -= Time.deltaTime;
@@ -90,10 +97,10 @@ public class ArcadeMachine : NetworkBehaviour
         {
             return false;
         }
+        if (activeMonster != null && activeMonster.IsSpawned) return false;
 
-        GameObject enemy = Instantiate(monster, monsterSpawnPoint.position, monsterSpawnPoint.rotation);
-
-        enemy.GetComponent<NetworkObject>().Spawn();
+        activeMonster = Instantiate(monster, monsterSpawnPoint.position, monsterSpawnPoint.rotation).GetComponent<NetworkObject>();
+        activeMonster.Spawn();
 
         return true;
     }
@@ -110,7 +117,8 @@ public class ArcadeMachine : NetworkBehaviour
             return;
         }
 
-        if (PlayerRoster.Local == null || !PlayerRoster.Local.FindByClientId(clientId).HasValue)
+        var player = PlayerRoster.Local?.FindByClientId(clientId);
+        if (!player.HasValue)
         {
             return;
         }
@@ -122,24 +130,52 @@ public class ArcadeMachine : NetworkBehaviour
 
         lastRepairPress = Time.time;
 
-        repairProgress.Value += repairAmount;
-
         float repairTime = Time.time - repairStartTime;
+        float progress = repairProgress.Value;
+        float limit = repairTime < 5f ? requiredRepair - 0.01f : requiredRepair;
+        float newProgress = Mathf.Min(progress + repairAmount, limit);
 
-        if (repairTime < 5f)
+        if (progress <= 0f)
         {
-            repairProgress.Value = Mathf.Min(repairProgress.Value, requiredRepair - 0.01f);
+            repairContributions.Clear();
+            contributingPlayerIds.Clear();
         }
-        else
+        else if (progress < progressAtLastPress)
         {
-            repairProgress.Value = Mathf.Min(repairProgress.Value, requiredRepair);
+            // Decay removes the same fraction of each player's surviving progress.
+            float remainingFraction = progress / progressAtLastPress;
+            foreach (int id in contributingPlayerIds)
+            {
+                repairContributions[id] *= remainingFraction;
+            }
         }
+
+        int playerId = player.Value.PlayerId;
+        if (!repairContributions.TryGetValue(playerId, out float contributed))
+        {
+            contributingPlayerIds.Add(playerId);
+        }
+        repairContributions[playerId] = contributed + (newProgress - progress);
+        progressAtLastPress = newProgress;
+        repairProgress.Value = newProgress;
 
         if (repairProgress.Value >= requiredRepair && repairTime >= 5f)
         {
             machineFixed.Value = true;
-            gameManager.AwardMachinePoints(clientId);
-            gameManager.CheckMachines();
+            gameManager.RecordMachineRepair(repairContributions, requiredRepair);
+            repairContributions.Clear();
+            contributingPlayerIds.Clear();
+        }
+    }
+
+    internal void AddPartialRepairShares(Dictionary<int, float> shares)
+    {
+        if (AlreadyFixed || repairProgress.Value <= 0f || progressAtLastPress <= 0f) return;
+        float scale = repairProgress.Value / (progressAtLastPress * requiredRepair);
+        foreach (var contribution in repairContributions)
+        {
+            shares.TryGetValue(contribution.Key, out float previous);
+            shares[contribution.Key] = previous + contribution.Value * scale;
         }
     }
 

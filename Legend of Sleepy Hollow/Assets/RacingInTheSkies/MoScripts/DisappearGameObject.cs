@@ -1,56 +1,52 @@
-using System;
+using System.Collections;
 using UnityEngine;
 
 public class DisappearGameObject : MonoBehaviour
 {
-    public GameObject disappearObject;
-    bool _isDisappear =  false;
-    float secondsSinceDisappear = 0.0f;
-    bool timerIsRunning = false;
+    RacePylons race;
+    int index;
+    MeshRenderer visual;
+    Collider hitbox;
+    Coroutine reset;
 
-    private void FixedUpdate()
+    internal void Initialize(RacePylons manager, int slot, Mesh mesh, Material[] materials)
     {
-        UpdateTimer();
+        race = manager;
+        index = slot;
+        visual = GetComponent<MeshRenderer>();
+        hitbox = GetComponent<Collider>();
+        GetComponent<MeshFilter>().sharedMesh = mesh;
+        visual.sharedMaterials = materials;
+        visual.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     void OnCollisionEnter(Collision collision)
     {
-        if (collision.gameObject.CompareTag("Plane"))
-        {
-            disappearObject.GetComponent<Renderer>().enabled = false;
-            disappearObject.GetComponent<Collider>().enabled = false;
-            _isDisappear = true;
-            // Debug.Log("Did it disappear? " + _isDisappear);
-            StartTimer();
-        }
+        if (race == null || !race.IsServer || reset != null ||
+            collision.gameObject.GetComponentInParent<PlaneController>() == null) return;
+        SetVisible(false);
+        race.SetHidden(index, true);
+        reset = StartCoroutine(Restore());
     }
 
-    public void StartTimer()
+    IEnumerator Restore()
     {
-        timerIsRunning = true;
+        yield return new WaitForSeconds(3f);
+        reset = null;
+        SetVisible(true);
+        race.SetHidden(index, false);
     }
 
-    public void StopTimer()
+    internal void ResetObstacle()
     {
-        timerIsRunning = false;
+        if (reset != null) StopCoroutine(reset);
+        reset = null;
+        SetVisible(true);
     }
 
-    public float UpdateTimer()
+    internal void SetVisible(bool visible)
     {
-        // Debug.Log(timerIsRunning);
-        if (timerIsRunning)
-        {
-            secondsSinceDisappear += Time.deltaTime;
-            // Debug.Log((int) secondsSinceDisappear + " seconds since disappear!");
-        }
-
-        if ((int) secondsSinceDisappear >= 3)
-        {
-            StopTimer();
-            // Debug.Log((int) secondsSinceDisappear + " seconds since disappear!");
-            disappearObject.GetComponent<Renderer>().enabled = true;
-            disappearObject.GetComponent<Collider>().enabled = true;
-        }
-        return secondsSinceDisappear;
+        visual.enabled = visible;
+        hitbox.enabled = visible;
     }
 }

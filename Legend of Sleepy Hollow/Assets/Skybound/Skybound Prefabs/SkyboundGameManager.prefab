@@ -74,13 +74,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SkyboundGamemanager
   ShowTopMostFoldoutHeaderGroup: 1
-  _spawnPointsHandler: {fileID: 0}
-  SkyboundTimer: {fileID: 8350538228442585452}
-  IsGameStarted:
-    UpdateTraits:
-      MinSecondsBetweenUpdates: 0
-      MaxSecondsBetweenUpdates: 0
-    m_InternalValue: 0
+  timer: {fileID: 8350538228442585452}
 --- !u!114 &8350538228442585452
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -94,5 +88,3 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SkyboundTimer
   ShowTopMostFoldoutHeaderGroup: 1
-  timerSeconds: 120
-  firstFinishTimer: 35

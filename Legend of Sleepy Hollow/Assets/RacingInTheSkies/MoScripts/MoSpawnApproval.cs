@@ -2,21 +2,15 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 
-// Script to suscribe to connection callbacks and to read the spawn manager transforms to spawn the planes properly
+// Selects a registered plane prefab and leaves spawning to Netcode's approved connection flow.
 [DefaultExecutionOrder(100)]
 public class MoSpawnApproval : MonoBehaviour
 {
     [SerializeField] private NetworkManager networkManager;
     [SerializeField] private MoSpawnManager moSpawnManager;
 
-    [SerializeField] public GameObject ghostPlanePrefab;
-    [SerializeField] public GameObject mortalPlanePrefab;
-    GameObject _chosenPlane;
-    
-    // index = 0 -> spawnpoint1 -> blue = +z
-    // index = 1 -> spawnpoint2 -> red = -z
-    // index = 2 -> spawnpoint3 -> blue = +z
-    // index = 3 -> spawnpoint4 -> red = -z
+    [SerializeField] NetworkObject ghostPlanePrefab;
+    [SerializeField] NetworkObject mortalPlanePrefab;
     
     private Action<NetworkManager.ConnectionApprovalRequest, NetworkManager.ConnectionApprovalResponse> _previousCallback;
 
@@ -57,37 +51,28 @@ public class MoSpawnApproval : MonoBehaviour
         NetworkManager.ConnectionApprovalRequest request,
         NetworkManager.ConnectionApprovalResponse response)
     {
-        if (moSpawnManager == null)
+        if (!moSpawnManager.TryGetSpawnPosition(request.ClientNetworkId, out Vector3 position))
         {
-            Debug.LogError("MoSpawnApproval needs a SpawnManager.", this);
-            _previousCallback?.Invoke(request, response);
+            response.Approved = false;
+            response.Reason = "The sky race has no open lanes.";
             return;
         }
-        
-        response.Approved = true;
-        response.CreatePlayerObject = false;
-        response.Position = moSpawnManager.GetSpawnPosition(request.ClientNetworkId);
-        response.Rotation = Quaternion.identity;
-        response.Pending = false;
-        
-        if (moSpawnManager.GetSpawnPosition(request.ClientNetworkId).z > 0)
+
+        _previousCallback?.Invoke(request, response);
+        if (_previousCallback != null && (!response.Approved || response.Pending))
         {
-            _chosenPlane = Instantiate(ghostPlanePrefab, moSpawnManager.GetSpawnPosition(request.ClientNetworkId), Quaternion.identity);
-            // Debug.Log("Spawning Ghost Plane with Position" + response.Position);
-            // Debug.Log(request.ClientNetworkId);
-        }
-        else
-        {
-            _chosenPlane = Instantiate(mortalPlanePrefab, moSpawnManager.GetSpawnPosition(request.ClientNetworkId), Quaternion.identity);
-            // Debug.Log("Spawning Mortal Plane with Position" + response.Position);
-            // Debug.Log(request.ClientNetworkId);
+            moSpawnManager.ReleaseSlot(request.ClientNetworkId);
+            return;
         }
 
-        NetworkObject chosenPlane = _chosenPlane.gameObject.GetComponent<NetworkObject>();
-        chosenPlane.SpawnAsPlayerObject(request.ClientNetworkId);
-        // Debug.Log(chosenPlane);
-        
-        
-        PlayerRoster.Local?.ServerEnsureEntry(request.ClientNetworkId);
+        var player = PlayerRoster.Local?.FindByClientId(request.ClientNetworkId);
+        NetworkObject prefab = player.HasValue
+            ? player.Value.Team == GameTeam.Ghost ? ghostPlanePrefab : mortalPlanePrefab
+            : position.z > 0f ? ghostPlanePrefab : mortalPlanePrefab;
+        response.Approved = true;
+        response.CreatePlayerObject = true;
+        response.PlayerPrefabHash = prefab.PrefabIdHash;
+        response.Position = position;
+        response.Rotation = Quaternion.identity;
     }
 }

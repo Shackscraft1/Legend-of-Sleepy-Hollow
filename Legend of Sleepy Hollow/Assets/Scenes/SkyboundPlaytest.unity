@@ -10987,6 +10987,7 @@ GameObject:
   m_Component:
   - component: {fileID: 862389798}
   - component: {fileID: 862389799}
+  - component: {fileID: 862389800}
   m_Layer: 0
   m_Name: Map1
   m_TagString: Untagged
@@ -10994,6 +10995,25 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &862389800
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 862389797}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b87841c9417486ab56b86ff012e63f5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SkyboundCourse
+  intermediateWaypoints:
+  - {x: 47, y: -46, z: 6}
+  - {x: 46, y: -46, z: 35}
+  - {x: 27, y: -46, z: 47}
+  - {x: 0, y: -46, z: 50}
+  - {x: 0, y: -14, z: 38}
+  - {x: 1, y: -14, z: 0}
 --- !u!4 &862389798
 Transform:
   m_ObjectHideFlags: 0
@@ -12779,7 +12799,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SkyboundFinishLine
   ShowTopMostFoldoutHeaderGroup: 1
-  rankingsText: {fileID: 388222113}
 --- !u!114 &980060642
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14690,10 +14709,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1311671344}
     m_Modifications:
-    - target: {fileID: 1460497561627752061, guid: 789b5a26da269ca4e9b87e5428448ad2, type: 3}
-      propertyPath: rankingsText
-      value: 
-      objectReference: {fileID: 388222113}
     - target: {fileID: 4985961559405924521, guid: 789b5a26da269ca4e9b87e5428448ad2, type: 3}
       propertyPath: m_LocalPosition.x
       value: -43.17
@@ -16345,6 +16360,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1311671344}
   - component: {fileID: 1311671345}
+  - component: {fileID: 1311671346}
   m_Layer: 0
   m_Name: Map2
   m_TagString: Untagged
@@ -16352,6 +16368,25 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1311671346
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1311671343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b87841c9417486ab56b86ff012e63f5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SkyboundCourse
+  intermediateWaypoints:
+  - {x: 269, y: -50, z: -5}
+  - {x: 235, y: -47, z: -5}
+  - {x: 206, y: -34, z: -5}
+  - {x: 156, y: -9, z: -5}
+  - {x: 137, y: 2, z: -5}
+  - {x: 48, y: 2, z: -5}
 --- !u!4 &1311671344
 Transform:
   m_ObjectHideFlags: 0
@@ -26511,17 +26546,17 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1311671343}
     - target: {fileID: 7968913696024856206, guid: 212ee981ed6c3a6479ffbac8b3376a82, type: 3}
-      propertyPath: _spawnPointsHandler
-      value: 
-      objectReference: {fileID: 424400145}
+      propertyPath: backdropMaterial
+      value:
+      objectReference: {fileID: 2100000, guid: 481f393ea73150faea792a73f1efd857, type: 2}
+    - target: {fileID: 7968913696024856206, guid: 212ee981ed6c3a6479ffbac8b3376a82, type: 3}
+      propertyPath: rankingsText
+      value:
+      objectReference: {fileID: 388222113}
     - target: {fileID: 8350538228442585452, guid: 212ee981ed6c3a6479ffbac8b3376a82, type: 3}
       propertyPath: timerText
       value: 
       objectReference: {fileID: 1882435997}
-    - target: {fileID: 8350538228442585452, guid: 212ee981ed6c3a6479ffbac8b3376a82, type: 3}
-      propertyPath: timerSeconds
-      value: 90
-      objectReference: {fileID: 0}
     - target: {fileID: 8350538228442585452, guid: 212ee981ed6c3a6479ffbac8b3376a82, type: 3}
       propertyPath: countdownText
       value: 

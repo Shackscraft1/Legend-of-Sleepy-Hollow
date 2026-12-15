@@ -1,141 +1,109 @@
 using UnityEngine;
 using Unity.Netcode;
-using System.Collections.Generic;
 
 //Alyssa contribution
 public class WaterGun_KF : NetworkBehaviour
 {
-    [Header("Scripting")]
-    InteractFire_KF _closestTarget;
-
     [Header("Detection")]
     [SerializeField] float _detectionRadius = 2f;
     [SerializeField] float _detectionAngle = 40f;
     [SerializeField] LayerMask _pickupLayer;
-    [SerializeField] public KitchenTimer fireLeft;
-    //[SerializeField] public int playerScore = 0;
-    public NetworkVariable<int> playerScore = new NetworkVariable<int>();
+    private KitchenTimer round;
+    private bool localTriggerHeld;
+    private bool serverTriggerHeld;
+    private float nextTargetCheck;
+    private float detectionCosine;
 
     [Header("Misc.")]
     [SerializeField] ParticleSystem waterParticles;
-    [SerializeField] AudioClip[] waterSounds;
     [SerializeField] AudioSource waterAudioSource;
     [SerializeField] AudioClip[] fireSounds;
     [SerializeField] AudioSource fireAudioSource;
     [SerializeField] float pitchVariation = 0.2f;
-    //bool isShooting;
+
+    private void Awake()
+    {
+        detectionCosine = Mathf.Cos(_detectionAngle * Mathf.Deg2Rad);
+    }
+
     public override void OnNetworkSpawn()
     {
-        fireLeft = FindFirstObjectByType<KitchenTimer>();
-    }
-    void Update()
-    {
-        UpdateFlamesTarget();
-    }
-    
-    public void Shoot()
-    {
-        //makes sure only owner can shoot
-        if (!IsOwner) return;
-        //Debug.Log("shoot");
-        //isShooting = true;
-
-        PlayParticlesRpc();
-
-        if (_closestTarget == null) return;
-
-        if (!_closestTarget.CanExtinguish(ObjectType_KF.Flame)) return;
-
-        if (!_closestTarget.NetworkObject.IsSpawned)
-        {
-            _closestTarget = null;
-            //StopShoot();
-            return;
-        }
-        ExtinguishFireRpc(_closestTarget.NetworkObject);
-        _closestTarget = null;
-        //StopShoot();
+        if (IsServer)
+            round = FindAnyObjectByType<KitchenTimer>();
     }
 
-    [Rpc(SendTo.Server)]
-    void ExtinguishFireRpc(NetworkObjectReference fireReference, RpcParams rpcParams = default)
+    public override void OnNetworkDespawn()
     {
-        if (rpcParams.Receive.SenderClientId != OwnerClientId)
-        {
-            return;
-        }
+        localTriggerHeld = false;
+        serverTriggerHeld = false;
+        UpdateWaterEffects(false);
+    }
 
-        if (!fireReference.TryGet(out NetworkObject fire))
+    internal void SetTriggerHeld(bool held)
+    {
+        if (!IsSpawned || !IsOwner || held == localTriggerHeld)
             return;
 
-        fire.Despawn();
-        PlayFireAudio();
-        fireLeft.fireCount.Value--;
-        playerScore.Value++;
-        Debug.Log("Fires Left: " + fireLeft.fireCount.Value);
-        Debug.Log("Score: " + playerScore.Value);
+        localTriggerHeld = held;
+        SetTriggerRpc(held);
     }
 
-
-    public void StopShoot()
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SetTriggerRpc(bool held)
     {
-        //isShooting = false;
-        //stops water particles from playing 
-        StopParticlesRpc();
+        if (held == serverTriggerHeld || (held && (!isActiveAndEnabled || round == null || !round.RoundActive)))
+            return;
+
+        serverTriggerHeld = held;
+        nextTargetCheck = 0f;
+        WaterEffectsRpc(held);
     }
-    
-    void UpdateFlamesTarget()
+
+    private void FixedUpdate()
     {
-        //finds the closest flame in front of the player 
-        InteractFire_KF flameInteract = FindClosestValidFlame();
-        if (flameInteract == _closestTarget) return;
+        if (!IsServer || !IsSpawned || !serverTriggerHeld)
+            return;
 
-        ClearSelection();
-
-        if (flameInteract != null)
+        if (!round.RoundActive)
         {
-            // Debug.Log("found flame");
-            _closestTarget = flameInteract;
+            serverTriggerHeld = false;
+            WaterEffectsRpc(false);
+            return;
         }
+
+        if (Time.time < nextTargetCheck)
+            return;
+        nextTargetCheck = Time.time + 0.1f;
+
+        Flame_KF flame = FindClosestValidFlame();
+        if (flame != null && round.TryExtinguish(OwnerClientId, flame))
+            PlayFireAudioRpc();
     }
 
-    InteractFire_KF FindClosestValidFlame()
+    private Flame_KF FindClosestValidFlame()
     {
-       //detects flames that are within a certain radius, plays water particles 
-       Collider[] candidates = Physics.OverlapSphere(transform.position, _detectionRadius, _pickupLayer);
-        InteractFire_KF closestFlame = null;
-        float closestDistanceSqr = float.MaxValue;
+        Vector3 origin = transform.position;
+        Vector3 forward = transform.forward;
+        float radiusSquared = _detectionRadius * _detectionRadius;
+        float closestDistanceSquared = float.PositiveInfinity;
+        Flame_KF closest = null;
 
-        foreach(Collider c in candidates)
+        foreach (Flame_KF flame in round.Flames)
         {
-            if (!c.TryGetComponent(out InteractFire_KF flame)) continue;
+            if (!flame.CanExtinguish(ObjectType_KF.Flame) || (_pickupLayer.value & (1 << flame.gameObject.layer)) == 0)
+                continue;
 
-            Vector3 directionToInteractable = flame.transform.position - transform.position;
+            Vector3 offset = flame.transform.position - origin;
+            float distanceSquared = offset.sqrMagnitude;
+            if (distanceSquared >= closestDistanceSquared
+                || Vector3.Dot(forward, offset) < detectionCosine * Mathf.Sqrt(distanceSquared)
+                || (flame.TargetCollider.ClosestPoint(origin) - origin).sqrMagnitude > radiusSquared)
+                continue;
 
-            float angle = Vector3.Angle(transform.forward, directionToInteractable.normalized);
-            if (angle > _detectionAngle) continue;
-
-            float distanceSqr = directionToInteractable.sqrMagnitude;
-            if (distanceSqr < closestDistanceSqr)
-            {
-                closestFlame = flame;
-                closestDistanceSqr = distanceSqr;
-                /*
-                if (!waterParticles.isPlaying)
-                    waterParticles.Play();
-                */
-                // Debug.Log("flame within distance");
-            }
+            closest = flame;
+            closestDistanceSquared = distanceSquared;
         }
-        // Debug.Log(closestFlame);
-        return closestFlame;
-    }
-
-    void ClearSelection()
-    {
-        //clears selection and stops water particles
-        _closestTarget =  null;
-        //StopShoot();
+        return closest;
     }
 
     void PlayWaterAudio()
@@ -144,33 +112,34 @@ public class WaterGun_KF : NetworkBehaviour
         waterAudioSource.Play();
     }
 
-    void PlayFireAudio()
+    [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+    private void PlayFireAudioRpc()
     {
+        if (fireAudioSource == null || fireSounds.Length == 0)
+            return;
         fireAudioSource.clip = fireSounds[Random.Range(0, fireSounds.Length)];
         fireAudioSource.pitch = Random.Range(1 - pitchVariation, 1 + pitchVariation);
         fireAudioSource.PlayOneShot(fireAudioSource.clip);
     }
 
-    [Rpc(SendTo.ClientsAndHost)]
-    void PlayParticlesRpc()
+    [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+    private void WaterEffectsRpc(bool playing)
     {
-        if (!waterParticles.isPlaying)
+        UpdateWaterEffects(playing);
+    }
+
+    private void UpdateWaterEffects(bool playing)
+    {
+        if (playing && !waterParticles.isPlaying)
         {
             waterParticles.Play();
             PlayWaterAudio();
         }
-            
-    }
-
-    [Rpc(SendTo.ClientsAndHost)]
-    void StopParticlesRpc()
-    {
-        if (waterParticles.isPlaying)
+        else if (!playing && waterParticles.isPlaying)
         {
             waterParticles.Stop();
             waterAudioSource.Stop();
         }
-            
     }
 
 }

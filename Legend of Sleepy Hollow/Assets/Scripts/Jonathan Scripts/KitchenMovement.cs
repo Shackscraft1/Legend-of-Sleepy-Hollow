@@ -1,7 +1,5 @@
-// using System.Diagnostics;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.AdaptivePerformance;
 using UnityEngine.InputSystem;
 
 /*
@@ -23,71 +21,45 @@ public class KitchenMovement : NetworkBehaviour
     // [SerializeField] AudioClip[] footstepSounds;
     [SerializeField] AudioSource footstepsAudioSource;
     [SerializeField] float pitchVariation = 0.2f;
-    [SerializeField] KitchenTimer timer;
+    private KitchenTimer timer;
 
 
     public float speed = 5f;
-    public ulong OwnerClientId => NetworkObject.OwnerClientId;
 
-    const float FirstPlayerLaneZ = 0f;
-    const float PlayerLaneSpacing = 1.6f;
-    bool _loggedFirstAcceptedMove;
     bool isAudioPlaying;
 
     private Rigidbody mortalRb;
     private Rigidbody ghostRb;
+    private WaterGun_KF activeGun;
 
     private Vector3 serverMoveDirection;
+    private Vector3 lastSentDirection;
     private bool hasMovementInput;
     private void Awake()
     {
-        timer = FindFirstObjectByType<KitchenTimer>();
+        timer = FindAnyObjectByType<KitchenTimer>();
         mortalRb = mortalPrefab.GetComponent<Rigidbody>();
         ghostRb = ghostPrefab.GetComponent<Rigidbody>();
-    }
-    private void OnEnable()
-    {
-        PlayerRoster.SceneArrived += OnSceneArrived;
-    }
-
-    private void OnDisable()
-    {
-        PlayerRoster.SceneArrived -= OnSceneArrived;
-    }
-
-    private void OnSceneArrived(object sender, PlayerRoster.SceneArrivedArgs args)
-    {
-        if (args.sceneName != UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)
-            return;
-
-        if (!IsServer)
-            return;
     }
 
     private System.Collections.IEnumerator CheckRosterAfterSpawn()
     {
-        while (PlayerRoster.Local == null)
-            yield return null;
-
-        var entry = PlayerRoster.Local.FindByClientId(OwnerClientId);
-
-        while (!entry.HasValue)
+        var wait = new WaitForSeconds(0.5f);
+        while (IsSpawned)
         {
-            yield return new WaitForSeconds(0.5f);
-
-            if (PlayerRoster.Local == null)
-                continue;
-
-            entry = PlayerRoster.Local.FindByClientId(OwnerClientId);
+            var player = PlayerRoster.Local?.FindByClientId(OwnerClientId);
+            if (player.HasValue)
+            {
+                bool isGhost = player.Value.Team == GameTeam.Ghost;
+                activeGun = isGhost ? waterGhostGun : waterMortalGun;
+                mortalPrefab.SetActive(!isGhost);
+                ghostPrefab.SetActive(isGhost);
+                if (IsServer && timer != null)
+                    timer.RegisterPlayer(player.Value.PlayerId);
+                yield break;
+            }
+            yield return wait;
         }
-
-        var player = entry.Value;
-        ApplyPlayerPrefab();
-       // Debug.Log($"Assigned Player: {player.Username}");
-        //Debug.Log($"Player ID: {player.PlayerId}");
-        //Debug.Log($"Client ID: {player.ClientId}");
-        //Debug.Log($"Team: {player.Team}");
-        //Debug.Log($"Color: {player.ColorIndex}");
     }
 
     public override void OnNetworkSpawn()
@@ -95,18 +67,12 @@ public class KitchenMovement : NetworkBehaviour
         name = $"Server Movement Player {OwnerClientId}";
 
         if (IsServer)
-            transform.position = GetLanePosition(OwnerClientId);
-
-        ApplyOwnerColor();
+            transform.position = Vector3.zero;
 
         if (cinemachineCamera != null)
             cinemachineCamera.SetActive(IsOwner);
 
-        /*
-        Debug.Log(
-            $"[ServerMovement] {name} spawned | ownerClientId={OwnerClientId} | " +
-            $"position={transform.position} | isOwner={IsOwner} | isServer={IsServer} | isClient={IsClient}");
-        */
+        lastSentDirection = Vector3.zero;
         StartCoroutine(CheckRosterAfterSpawn());
     }
 
@@ -114,37 +80,24 @@ public class KitchenMovement : NetworkBehaviour
     {
         Debug.Log($"[ServerMovement] {name} despawned | ownerClientId={OwnerClientId}");
     }
-    void Start()
-    {
-        /*
-        if (NetworkManager.Singleton != null &&
-            !NetworkManager.Singleton.IsListening)
-        {
-            NetworkManager.Singleton.StartHost();
-        }
-        */
-    }
+
     void Update()
     {
-        if (!IsSpawned) return;
-        /*
-        if (IsServer)
-            MaintainServerLane();
-        */
+        if (!IsSpawned || !IsOwner || Keyboard.current == null || timer == null)
+            return;
 
-        if (!IsOwner) return;
-        if (Keyboard.current == null) return;
+        bool roundActive = timer.RoundActive;
+        if (activeGun != null)
+            activeGun.SetTriggerHeld(roundActive && Keyboard.current.eKey.isPressed);
+        if (!roundActive)
+            return;
 
         float horizontalDirection = 0f;
         float verticalDirection = 0f;
-        if (timer.countDownStarter.Value == true)
-        {
-            if (Keyboard.current.aKey.isPressed) horizontalDirection -= 1f;
-            if (Keyboard.current.dKey.isPressed) horizontalDirection += 1f;
-            if (Keyboard.current.sKey.isPressed) verticalDirection -= 1f;
-            if (Keyboard.current.wKey.isPressed) verticalDirection += 1f;
-        }
-        HandleShoot();
+        if (Keyboard.current.aKey.isPressed) horizontalDirection -= 1f;
+        if (Keyboard.current.dKey.isPressed) horizontalDirection += 1f;
+        if (Keyboard.current.sKey.isPressed) verticalDirection -= 1f;
+        if (Keyboard.current.wKey.isPressed) verticalDirection += 1f;
 
         Vector3 forward = cameraTransform.forward;
         Vector3 right = cameraTransform.right;
@@ -155,12 +108,12 @@ public class KitchenMovement : NetworkBehaviour
         forward.Normalize();
         right.Normalize();
 
-        //Vector3 combinedMovement = new Vector3(horizontalDirection, 0, verticalDirection).normalized;
         Vector3 combinedMovement = (forward * verticalDirection + right * horizontalDirection).normalized;
-        //if (combinedMovement == Vector3.zero) return;
-        //Debug.Log($"Sending movement: {horizontalDirection}");
-        MoveIntentRpc(combinedMovement);
-
+        if (combinedMovement != lastSentDirection)
+        {
+            lastSentDirection = combinedMovement;
+            MoveIntentRpc(combinedMovement);
+        }
     }
     void LateUpdate()
     {
@@ -174,23 +127,18 @@ public class KitchenMovement : NetworkBehaviour
     {
         if (rpcParams.Receive.SenderClientId != OwnerClientId)
             return;
-        if (!timer.countDownStarter.Value)
-        {
+        if (timer == null || !timer.RoundActive)
             return;
-        }
         serverMoveDirection = Vector3.ClampMagnitude(direction, 1f);
         hasMovementInput = serverMoveDirection != Vector3.zero;
     }
 
     void FixedUpdate() 
     {
-        if (!IsServer)
+        if (!IsSpawned || !IsServer)
             return;
 
-        //if (!hasMovementInput)
-            //return;
-
-        bool isMoving = hasMovementInput && serverMoveDirection.sqrMagnitude > 0.001f;
+        bool isMoving = timer != null && timer.RoundActive && hasMovementInput;
 
         if (animator != null)
         {
@@ -204,7 +152,8 @@ public class KitchenMovement : NetworkBehaviour
 
         if (!isMoving)
         {
-            StopFootstepsAudio();
+            if (isAudioPlaying)
+                StopFootstepsAudio();
             return;
         }
 
@@ -223,39 +172,6 @@ public class KitchenMovement : NetworkBehaviour
         }
     }
 
-    void ApplyOwnerColor()
-    {
-        if (!TryGetComponent(out Renderer playerRenderer)) return;
-
-        playerRenderer.material.color = Color.HSVToRGB((OwnerClientId * 0.17f) % 1f, 0.75f, 1f);
-    }
-
-    static Vector3 GetLanePosition(ulong ownerClientId)
-    {
-        float laneZ = FirstPlayerLaneZ - (ownerClientId * PlayerLaneSpacing);
-        return new Vector3(0f, 0f, 0f);
-    }
-
-    void MaintainServerLane()
-    {
-        Vector3 position = transform.position;
-        position.y = GetLanePosition(OwnerClientId).y;
-        transform.position = position;
-    }
-    void ApplyPlayerPrefab() //Checks for mortal team or ghost teamn
-    {
-        if (PlayerRoster.Local == null)
-            return;
-        var entry = PlayerRoster.Local.FindByClientId(OwnerClientId);
-        if (!entry.HasValue)
-            return;
-        var player = entry.Value;
-        bool isGhost = player.Team == GameTeam.Ghost;
-        if (mortalPrefab != null)
-            mortalPrefab.SetActive(!isGhost);
-        if (ghostPrefab != null)
-            ghostPrefab.SetActive(isGhost);
-    }
 
     void UpdateCameraTarget() // if this isn't here, ghost team won't be able to utilize camera
     {
@@ -268,16 +184,6 @@ public class KitchenMovement : NetworkBehaviour
         {
             shoulder.position = activeModel.position + activeModel.rotation * new Vector3(1.0f, 0f, 0.5f);
         }
-    }
-
-    //Alyssa contribution
-    void HandleShoot()
-    {
-        WaterGun_KF activeGun = ghostPrefab.activeSelf ? waterGhostGun : waterMortalGun;
-        if(Keyboard.current.eKey.isPressed) 
-            activeGun.Shoot();
-        else 
-            activeGun.StopShoot();
     }
 
     void PlayFootstepsAudio()

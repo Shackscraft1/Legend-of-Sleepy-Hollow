@@ -1,7 +1,6 @@
 using TMPro;
 using System;
 using Unity.Netcode;
-using TMPro;
 using UnityEngine;
 
 // Updated to now end the game by setting deltaTime to 0 if that feature is enabled

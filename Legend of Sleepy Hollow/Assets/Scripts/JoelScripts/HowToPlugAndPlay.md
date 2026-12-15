@@ -6,9 +6,11 @@
 2. To play across computers, host with Relay, then share the private room code from the corner panel. The other players enter it in their corner panel and join. Use the same build on each computer.
 3. To test on one computer, use the direct host and join controls. You can also open a supported minigame scene directly and use the same corner panel.
 
+Relay supports up to eight players in the overworld. Direct host/join supports four. Parties of five, six, seven, or eight split into groups of **3+2**, **4+2**, **4+3**, or **4+4**, respectively, for the same chosen minigame. The second group hosts its own Relay allocation. Both groups return to the original overworld together before the next cabin vote.
+
 Relay uses the Unity Cloud project linked in Project Settings. That project needs Lobby, Relay, and anonymous Authentication. If a join reports an SSL failure, check the Player log for the failing service, then check that computer's clock, trusted certificates, and proxy or VPN. The game does not bypass certificate validation.
 
-If the Relay host leaves or drops unexpectedly, the oldest connected guest takes over. Other guests reconnect automatically. A minigame in progress restarts; roster points and completed cabins stay. Use the new host's room code for anyone joining after the transfer.
+If the Relay host leaves or drops unexpectedly, the oldest eligible guest takes over. Other guests reconnect automatically. A regular minigame in progress restarts; losing the party host during a split cancels that round and restores its starting scores. Use the new host's room code for new players.
 
 In the overworld, each player enters a cabin and casts a vote. Ties are picked randomly from the cabins with the most votes. Once everyone is ready, a three-second countdown starts before travel. Play ends when every cabin is completed.
 
@@ -71,6 +73,8 @@ PlayerRoster.AddPoints(playerId, 10);
 
 `playerId` is the `PlayerId` from their roster data.
 Report each award once, not once on every computer.
+
+Minigames award 0–100 points based on progress, with 100 for completion. Kitchen Fighters awards 100, 75, 50, and 25 by placement instead. At round start the overworld balances Mortals and Ghosts as closely as possible; in an uneven party, the smaller team receives double the points it earned when the round ends. Award the raw score in the minigame—the handoff applies that bonus once.
 
 A computer that has just joined can score a second or two later than the rest.
 If the Console says `not on roster yet`, wait a moment and try that award again.

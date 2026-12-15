@@ -20,51 +20,61 @@ public class MazePlayerController : NetworkBehaviour
 
     float _verticalSpeed;
     int _startingCorner = -1;
-    int _reachedCornersMask;
-    int _touchedCornersMask;
-    bool _progressResetForPlayingMatch;
+    CornerProgress _localProgress;
+    CornerProgress _serverProgress;
+    bool _hasRoundView;
+    SpawnManager _spawnManager;
     SessionStateMachine _sessionStateMachine;
 
-    public int CornersTouched
+    struct CornerProgress
     {
-        get
+        int _visitedMask;
+        internal int Points { get; private set; }
+
+        internal bool Visit(int startingCorner, int cornerIndex)
         {
-            int count = 0;
-            int mask = _touchedCornersMask;
-            while (mask != 0)
-            {
-                count++;
-                mask &= mask - 1;
-            }
-            return count;
+            int bit = 1 << cornerIndex;
+            if ((_visitedMask & bit) != 0 || (cornerIndex == startingCorner && Points != 75))
+                return false;
+
+            _visitedMask |= bit;
+            Points += PointScoring.PointsPerCorner;
+            return true;
         }
     }
 
     public override void OnNetworkSpawn()
     {
-        _spawnPosition.OnValueChanged += HandleSpawnPositionChanged;
-
+        _sessionStateMachine = FindFirstObjectByType<SessionStateMachine>();
+        _spawnManager = FindFirstObjectByType<SpawnManager>();
         if (IsServer)
-        {
             _spawnPosition.Value = transform.position;
-            SpawnManager spawnManager = FindFirstObjectByType<SpawnManager>();
-            if (spawnManager != null)
-                _startingCorner = spawnManager.GetSpawnIndex(transform.position);
-        }
 
-        _reachedCornersMask = 0;
-        _touchedCornersMask = 0;
-        _progressResetForPlayingMatch = false;
-
+        _spawnPosition.OnValueChanged += HandleSpawnPositionChanged;
         ApplySpawnPosition(_spawnPosition.Value);
         _characterController.enabled = IsOwner;
         if (IsOwner)
             _moveAction.action.Enable();
+
+        if (_sessionStateMachine != null && (IsServer || IsOwner))
+        {
+            _sessionStateMachine.PhaseChanged += HandlePhaseChanged;
+            HandlePhaseChanged(_sessionStateMachine.CurrentPhase);
+        }
     }
 
     public override void OnNetworkDespawn()
     {
         _spawnPosition.OnValueChanged -= HandleSpawnPositionChanged;
+        if (_sessionStateMachine != null)
+        {
+            _sessionStateMachine.PhaseChanged -= HandlePhaseChanged;
+            if (IsOwner)
+                _sessionStateMachine.LocalView?.ResetView();
+        }
+        _hasRoundView = false;
+        _localProgress = default;
+        _serverProgress = default;
     }
 
     void HandleSpawnPositionChanged(Vector3 previous, Vector3 current)
@@ -79,45 +89,42 @@ public class MazePlayerController : NetworkBehaviour
         _characterController.enabled = false;
         transform.SetPositionAndRotation(position, Quaternion.identity);
         _characterController.enabled = wasEnabled;
+        if ((IsOwner || IsServer) && _spawnManager != null)
+            _startingCorner = _spawnManager.GetSpawnIndex(position);
+    }
+
+    void HandlePhaseChanged(SessionPhase phase)
+    {
+        if (phase == SessionPhase.Lobby)
+        {
+            _localProgress = default;
+            _serverProgress = default;
+            _verticalSpeed = -2f;
+            _hasRoundView = false;
+            if (IsOwner)
+            {
+                ApplySpawnPosition(_spawnPosition.Value);
+                _sessionStateMachine.LocalView?.ResetView();
+            }
+        }
+        else if ((phase == SessionPhase.Countdown || phase == SessionPhase.Playing)
+            && IsOwner && !_hasRoundView && _startingCorner >= 0)
+        {
+            _sessionStateMachine.LocalView?.BeginRound(_startingCorner);
+            _hasRoundView = true;
+        }
     }
 
     void Update()
     {
-        if (!IsSpawned)
-            return;
-
-        if (_sessionStateMachine == null)
-            _sessionStateMachine = FindFirstObjectByType<SessionStateMachine>();
-
-        if (_sessionStateMachine == null)
-            return;
-
-        SessionPhase phase = _sessionStateMachine.CurrentPhase;
-        if (phase == SessionPhase.Playing)
-        {
-            if (!_progressResetForPlayingMatch)
-            {
-                _reachedCornersMask = 0;
-                _touchedCornersMask = 0;
-                _progressResetForPlayingMatch = true;
-            }
-        }
-        else
-        {
-            _reachedCornersMask = 0;
-            _touchedCornersMask = 0;
-            _progressResetForPlayingMatch = false;
-            if (IsOwner)
-                _verticalSpeed = -2f;
-            return;
-        }
-
-        if (!IsOwner)
+        if (!IsSpawned || !IsOwner || _sessionStateMachine == null
+            || _sessionStateMachine.CurrentPhase != SessionPhase.Playing)
             return;
 
         Vector2 input = _moveAction.action.ReadValue<Vector2>();
-        Vector3 motion =
-            Vector3.ClampMagnitude(new Vector3(input.x, 0f, input.y), 1f) * _movementSpeed;
+        MazeCurseView view = _sessionStateMachine.LocalView;
+        Vector3 direction = view != null ? view.ToWorldMotion(input) : new Vector3(input.x, 0f, input.y);
+        Vector3 motion = Vector3.ClampMagnitude(direction, 1f) * _movementSpeed;
 
         if (_characterController.isGrounded && _verticalSpeed < 0f)
             _verticalSpeed = -2f;
@@ -141,91 +148,23 @@ public class MazePlayerController : NetworkBehaviour
     [Rpc(SendTo.Server)]
     public void ReportCornerServerRpc(int cornerIndex, RpcParams rpcParams = default)
     {
-        if (!IsServer)
+        if (!IsServer || rpcParams.Receive.SenderClientId != OwnerClientId
+            || _sessionStateMachine == null || _sessionStateMachine.CurrentPhase != SessionPhase.Playing
+            || _startingCorner < 0 || cornerIndex < 0 || cornerIndex >= 4)
             return;
 
-        if (rpcParams.Receive.SenderClientId != OwnerClientId)
-            return;
-
-        if (_sessionStateMachine == null)
-            _sessionStateMachine = FindFirstObjectByType<SessionStateMachine>();
-
-        if (
-            _sessionStateMachine == null
-            || _sessionStateMachine.CurrentPhase != SessionPhase.Playing
-        )
-            return;
-
-        if (_startingCorner < 0)
-        {
-            SpawnManager spawnManager = FindFirstObjectByType<SpawnManager>();
-            if (spawnManager != null)
-                _startingCorner = spawnManager.GetSpawnIndex(_spawnPosition.Value);
-        }
-
-        if (cornerIndex < 0 || cornerIndex >= 4)
-            return;
-
-        _touchedCornersMask |= 1 << cornerIndex;
-
-        if (cornerIndex == _startingCorner)
-        {
-            if (IsRequiredCornerMaskComplete())
-                _sessionStateMachine.RequestGameOver(OwnerClientId);
-            return;
-        }
-
-        _reachedCornersMask |= 1 << cornerIndex;
+        if (_serverProgress.Visit(_startingCorner, cornerIndex))
+            _sessionStateMachine.RecordProgress(OwnerClientId, _serverProgress.Points);
     }
 
     public void HandleLocalCornerReached(int cornerIndex)
     {
-        if (!IsOwner || cornerIndex < 0 || cornerIndex >= 4)
+        if (!IsOwner || _startingCorner < 0 || cornerIndex < 0 || cornerIndex >= 4
+            || _sessionStateMachine == null || _sessionStateMachine.CurrentPhase != SessionPhase.Playing
+            || !_localProgress.Visit(_startingCorner, cornerIndex))
             return;
 
-        if (_startingCorner < 0)
-        {
-            SpawnManager spawnManager = FindFirstObjectByType<SpawnManager>();
-            if (spawnManager == null)
-                return;
-
-            _startingCorner = spawnManager.GetSpawnIndex(_spawnPosition.Value);
-        }
-
-        if (_sessionStateMachine == null)
-            _sessionStateMachine = FindFirstObjectByType<SessionStateMachine>();
-
-        if (
-            _sessionStateMachine == null
-            || _sessionStateMachine.CurrentPhase != SessionPhase.Playing
-        )
-            return;
-
-        bool isStartingCorner = cornerIndex == _startingCorner;
-        if (!isStartingCorner || IsRequiredCornerMaskComplete())
-        {
-            if (CornerVisual.MarkReached(cornerIndex))
-                SoundManager.PlayCornerReached();
-        }
-
-        _touchedCornersMask |= 1 << cornerIndex;
-        if (!isStartingCorner)
-            _reachedCornersMask |= 1 << cornerIndex;
-
+        _sessionStateMachine.MarkLocalCorner(cornerIndex);
         ReportCornerServerRpc(cornerIndex);
-    }
-
-    bool IsRequiredCornerMaskComplete()
-    {
-        for (int cornerIndex = 0; cornerIndex < 4; cornerIndex++)
-        {
-            if (cornerIndex == _startingCorner)
-                continue;
-
-            if ((_reachedCornersMask & (1 << cornerIndex)) == 0)
-                return false;
-        }
-
-        return true;
     }
 }

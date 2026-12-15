@@ -35,6 +35,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         public int id;
         public string scene;
         public string relayJoinCode;
+        public RelaySessionRoom.SplitRound split;
     }
 
     [SerializeField] Destination[] _destinations;
@@ -49,7 +50,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
     const byte Commit = 4;
     const byte SnapshotReady = 7;
     const int RelayMaxConnections = PlayerRoster.MaxPlayers; // One spare remote connection for a capacity rejection.
-    const string SessionFull = "This session is full (4 players).";
+    const string SessionFull = "This session is full. Use Relay to host up to eight players.";
     const string SeatsReserved = "Open seats are reserved for players reconnecting.";
     const string AlreadyConnected = "This player is already connected.";
     const string IncompatiblePlayer = "This player is using an incompatible game build.";
@@ -61,6 +62,10 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
     internal static event Action<string> TravelCommitted;
     public NetworkManager Manager => _manager;
     public bool IsTravelling => _preparing != null || _pending != null;
+    public bool IsRoundReady => _manager is { IsConnectedClient: true, ShutdownInProgress: false } &&
+        !IsTravelling && !IsRecoveryBlocking;
+    internal int LegCapacity => _room != null && PlayerRoster.InOverworld
+        ? PlayerRoster.MaxPlayers : PlayerRoster.MaxMinigamePlayers;
     public bool IsStarting => _configuring || _recovering || _ending ||
         _manager != null && _manager.IsListening && !_manager.IsConnectedClient;
     public string RelayJoinCode => _manager != null && _manager.IsHost && _manager.IsConnectedClient
@@ -292,6 +297,11 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             response.Reason = IncompatiblePlayer;
             return;
         }
+        if (!CanJoinSplitLeg(identity))
+        {
+            response.Reason = SeatsReserved;
+            return;
+        }
         int occupied = _manager.ConnectedClientsIds.Count;
         int reserved = _returning.Count;
         foreach (var connection in _connectionIdentities)
@@ -310,12 +320,12 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         }
         if (clientId != NetworkManager.ServerClientId)
         {
-            if (occupied >= PlayerRoster.MaxPlayers)
+            if (occupied >= LegCapacity)
             {
                 response.Reason = SessionFull;
                 return;
             }
-            if (!_returning.Contains(identity) && occupied + reserved >= PlayerRoster.MaxPlayers)
+            if (!_returning.Contains(identity) && occupied + reserved >= LegCapacity)
             {
                 response.Reason = SeatsReserved;
                 return;
@@ -367,7 +377,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
 
     public void RestoreRoster(PlayerRoster roster)
     {
-        if (_players != null) roster.RestoreSession(_players, _completed);
+        if (_players != null) roster.RestoreSession(PlayersForLeg(_players), _completed);
     }
 
     void HandleServerStarted()
@@ -473,7 +483,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         if (_manager == null || !_manager.IsConnectedClient || _manager.ShutdownInProgress ||
             IsTravelling || IsRecoveryBlocking || !Handles(scene)) return;
         if (_manager.IsServer) BeginTravel(scene);
-        else if (!PlayerRoster.InOverworld && scene == PlayerRoster.OverworldScene)
+        else if (!HasSplit && !PlayerRoster.InOverworld && scene == PlayerRoster.OverworldScene)
             SendSignal(NetworkManager.ServerClientId, Request);
     }
 
@@ -490,6 +500,8 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             return;
         }
 
+        if (scene == PlayerRoster.OverworldScene && HasSplit && !TryFinishSplit()) return;
+
         NetworkManager owner = _manager;
         var state = new TravelState { id = ++_travelId, scene = scene };
         if (!string.IsNullOrEmpty(_relayJoinCode))
@@ -503,6 +515,11 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
                 await SignInToRelay();
                 if (this == null || _preparing != state) return;
                 step = "Preparing Relay travel (relay-allocations.services.api.unity.com)";
+                if (PlayerRoster.InOverworld && owner.ConnectedClientsIds.Count > PlayerRoster.MaxMinigamePlayers)
+                {
+                    state.split = await RequestSplit(owner, state);
+                    if (this == null || _preparing != state) return;
+                }
                 var nextRelay = await AllocateRelay();
                 if (this == null || _preparing != state) return;
                 _nextRelayData = nextRelay.data;
@@ -520,6 +537,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             _preparing = null;
             if (owner != _manager || !owner.IsListening || owner.ShutdownInProgress || !IsAuthorizedDestination(scene))
             {
+                CancelSplitRequest();
                 _nextRelayData = null;
                 if (owner == _manager && owner.IsListening && !owner.ShutdownInProgress)
                     FailTravel(scene, "The cabin vote no longer authorizes travel.");
@@ -560,6 +578,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         _waiting.Clear();
         _pending = null;
         _stagedTravel = null;
+        CancelSplitRequest();
         _nextRelayData = null;
         FailTravel(state.scene, $"Travel cancelled: no {step} acknowledgement from peer(s) {peers}. Check their connection and Player log.");
     }
@@ -619,11 +638,16 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             for (int i = 0; i < players.Length; i++)
                 if (!connected.ContainsKey(players[i].ClientId))
                     players[i].ClientId = PlayerRoster.UnclaimedClientId;
+            if (HasSplit) players = MergeSplitAwards(players);
         }
         if (departing || returning) PlayerRoster.PrepareRoundSnapshot(players, returning);
         if (returning) completed = CompleteCurrentCabin(completed);
         RelaySessionRoom.Route route = _room != null ? NewRoute(scene, _pending.relayJoinCode) : null;
-        if (route != null) route.completed = completed;
+        if (route != null)
+        {
+            route.completed = completed;
+            route.split = _pending.split;
+        }
         var snapshot = new CommitSnapshot { id = _pending.id, route = route, players = players, completed = completed };
         _stagedTravel = snapshot;
         if (_manager.ConnectedClientsIds.Count <= (_manager.IsHost ? 1 : 0))
@@ -646,6 +670,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
     void CommitPreparedTravel(CommitSnapshot snapshot)
     {
         StopPogoSpawnRecentering();
+        ConfigureSplitLeg(snapshot, _pending);
         _players = snapshot.players;
         _completed = snapshot.completed;
         if (snapshot.route != null) ApplyRoute(snapshot.route);
@@ -663,7 +688,8 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         {
             if (clientId == _manager.LocalClientId) continue;
             _waiting.Add(clientId);
-            if (_connectionIdentities.TryGetValue(clientId, out Guid identity)) _returning.Add(identity);
+            if (_connectionIdentities.TryGetValue(clientId, out Guid identity) && !IsSecondSeat(identity))
+                _returning.Add(identity);
             _manager.CustomMessagingManager.SendNamedMessage(MessageName, clientId, message, NetworkDelivery.ReliableSequenced);
         }
         StartCoroutine(FinishCommittedTravel(_manager, _pending));
@@ -686,6 +712,15 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         if (_committed)
         {
             if (!_loading) StartCoroutine(LoadDestination(announceTravel: true));
+        }
+        else if (_secondLeg && !_explicitStop)
+        {
+            ClearNativeLeg();
+            _joining = false;
+            if (wasHost && _finishedLeg == null)
+                _finishedLeg = new RelaySessionRoom.RoundResult
+                    { version = _route.version, awards = Array.Empty<RelaySessionRoom.RoundAward>() };
+            _status = "Group connection closed. Waiting for the party to reunite…";
         }
         else if (!wasHost && !_explicitStop && CanRecover && !IsAdmissionRejection(reason))
         {
@@ -741,7 +776,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         _waiting.Clear();
         _committed = false;
         _loading = false;
-        if (relay.HasValue && !_ownsRoom)
+        if (relay.HasValue && !_ownsRoom && !_secondLeg)
         {
             ReleaseRoom(false, preserveRoute: true);
             ClearPartyState();
@@ -750,6 +785,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         }
         // UTP retries connection requests while the host is still loading; do not rejoin the allocation.
         ConfigureAndStart(_host, !string.IsNullOrEmpty(code), code, relay);
+        if (_secondLeg) _nextSplitPoll = Now;
     }
 
     void ClearNativeLeg()
@@ -825,6 +861,8 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
                             return;
                         }
                         AdoptRoom(joined.room, false);
+                        if (HasSplitRoute(joined.route))
+                            throw new InvalidOperationException("Both groups are still playing. Join when they return to the overworld.");
                         if (joined.route == null || joined.route.ended)
                             throw new InvalidOperationException("The host has ended this session.");
                         RelaySessionRoom.Route route = await FollowReplacement(joined.route);
@@ -894,9 +932,9 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             await AuthenticationService.Instance.SignInAnonymouslyAsync();
     }
 
-    static async Task<(RelayServerData data, string code)> AllocateRelay()
+    static async Task<(RelayServerData data, string code)> AllocateRelay(int capacity = RelayMaxConnections)
     {
-        var allocation = await RelayService.Instance.CreateAllocationAsync(RelayMaxConnections);
+        var allocation = await RelayService.Instance.CreateAllocationAsync(capacity);
         string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
         return (AllocationUtils.ToRelayServerData(allocation, RelayProtocol), code);
     }
@@ -945,7 +983,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             _cancelStarting = true;
             _status = "Cancelling...";
         }
-        else if (_manager.IsListening && _manager.IsServer && _room != null) LeaveRelaySession();
+        else if (_manager.IsListening && _manager.IsServer && _ownsRoom) LeaveRelaySession();
         else if (_manager.IsListening)
         {
             _joining = false;
@@ -978,18 +1016,25 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
         reader.ReadValueSafe(out byte kind);
         if (_manager.IsServer)
         {
+            if (kind == SplitCodeMessage) ReadSplitCode(sender, reader);
             if (kind == (_stagedTravel == null ? Ready : SnapshotReady) && _pending != null &&
                 !_committed && reader.TryBeginRead(sizeof(int)))
             {
                 reader.ReadValueSafe(out int id);
                 if (id == _pending.id && _waiting.Remove(sender)) StopWhenReady();
             }
-            else if (kind == Request && !PlayerRoster.InOverworld && _manager.ConnectedClients.ContainsKey(sender))
+            else if (kind == Request && !HasSplit && !PlayerRoster.InOverworld && _manager.ConnectedClients.ContainsKey(sender))
                 BeginTravel(PlayerRoster.OverworldScene);
             return;
         }
 
         if (sender != NetworkManager.ServerClientId) return;
+        if (kind == SplitHostRequest && _room != null && PlayerRoster.InOverworld && reader.TryBeginRead(sizeof(int)))
+        {
+            reader.ReadValueSafe(out int id);
+            AllocateSecondLeg(id);
+            return;
+        }
         if (kind == Prepare && _pending == null)
         {
             reader.ReadValueSafe(out string text);
@@ -1041,6 +1086,7 @@ public sealed partial class OverworldSessionHandoff : MonoBehaviour
             {
                 _players = _stagedTravel.players;
                 _completed = _stagedTravel.completed;
+                ConfigureSplitLeg(_stagedTravel, _pending);
                 if (_stagedTravel.route != null) ApplyRoute(_stagedTravel.route);
                 else _cabin = _pending.scene == PlayerRoster.OverworldScene ? null : _pending.scene;
                 _stagedTravel = null;

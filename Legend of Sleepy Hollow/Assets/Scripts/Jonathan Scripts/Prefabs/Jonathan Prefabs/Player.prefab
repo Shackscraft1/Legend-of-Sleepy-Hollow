@@ -676,14 +676,7 @@ MonoBehaviour:
   _pickupLayer:
     serializedVersion: 2
     m_Bits: 4294967295
-  fireLeft: {fileID: 7677603149478707562, guid: 3adb5d6a60e2c5c48bac7aedfdffd0fc, type: 3}
-  playerScore:
-    UpdateTraits:
-      MinSecondsBetweenUpdates: 0
-      MaxSecondsBetweenUpdates: 0
-    m_InternalValue: 0
   waterParticles: {fileID: 5918291440832849966}
-  waterSounds: []
   waterAudioSource: {fileID: 7493297195876706235}
   fireSounds:
   - {fileID: 8300000, guid: 30f2194277861fc4391876f2b631def7, type: 3}
@@ -6419,14 +6412,7 @@ MonoBehaviour:
   _pickupLayer:
     serializedVersion: 2
     m_Bits: 4294967295
-  fireLeft: {fileID: 7677603149478707562, guid: 3adb5d6a60e2c5c48bac7aedfdffd0fc, type: 3}
-  playerScore:
-    UpdateTraits:
-      MinSecondsBetweenUpdates: 0
-      MaxSecondsBetweenUpdates: 0
-    m_InternalValue: 0
   waterParticles: {fileID: 5564815809890356044}
-  waterSounds: []
   waterAudioSource: {fileID: 8250152089050349551}
   fireSounds:
   - {fileID: 8300000, guid: 30f2194277861fc4391876f2b631def7, type: 3}
@@ -11769,7 +11755,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3ed1d2dabea4a474bbd9cd4e50d57595, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TestServerMovementPlayer
+  m_EditorClassIdentifier: Assembly-CSharp::KitchenMovement
   ShowTopMostFoldoutHeaderGroup: 1
   waterMortalGun: {fileID: 5655738713926365127}
   waterGhostGun: {fileID: 4249593359187838589}
@@ -11782,7 +11768,6 @@ MonoBehaviour:
   shoulder: {fileID: 3775516007834782132}
   footstepsAudioSource: {fileID: 2252675850295944399}
   pitchVariation: 0.2
-  timer: {fileID: 7677603149478707562, guid: 3adb5d6a60e2c5c48bac7aedfdffd0fc, type: 3}
   speed: 10
 --- !u!114 &4722841116849433871
 MonoBehaviour:

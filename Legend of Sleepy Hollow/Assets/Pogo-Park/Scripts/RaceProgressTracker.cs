@@ -15,19 +15,20 @@ public class RaceProgressTracker : MonoBehaviour
     [SerializeField] bool _debugLogs;
 
     const float PrintIntervalSeconds = 1f;
+    const float ProgressIntervalSeconds = 0.1f;
 
     float _nextPrintTime;
-    bool _raceFinished;
+    float _nextProgressTime;
+    int _finishedPlayers;
 
-    readonly Dictionary<ulong, PlayerProgress> _players = new();
-    readonly Dictionary<ulong, float> _finishTimes = new();
+    readonly Dictionary<int, PlayerProgress> _roundPlayers = new();
+    readonly Dictionary<ulong, string> _fallbackNames = new();
     readonly List<PlayerProgress> _rankedPlayers = new();
-    readonly List<PlayerProgress> _finalPlayers = new();
     Vector2[] _routePoints = System.Array.Empty<Vector2>();
     float[] _routeDistances = System.Array.Empty<float>();
     float _routeLength;
 
-    public struct PlayerProgress
+    public struct PlayerProgress : INetworkSerializable
     {
         public ulong ClientId;
         public string PlayerName;
@@ -36,63 +37,41 @@ public class RaceProgressTracker : MonoBehaviour
         public int PlayerId;
         public bool HasFinished;
         public float FinishTime;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref ClientId);
+            serializer.SerializeValue(ref PlayerName);
+            serializer.SerializeValue(ref Progress);
+            serializer.SerializeValue(ref Points);
+            serializer.SerializeValue(ref PlayerId);
+            serializer.SerializeValue(ref HasFinished);
+            serializer.SerializeValue(ref FinishTime);
+        }
     }
 
     public IReadOnlyList<PlayerProgress> RankedPlayers => _rankedPlayers;
-    public bool RaceFinished => _raceFinished;
+    public bool RaceFinished => _springTimer != null && _springTimer.RoundResults != null;
 
     public void GetFinishCounts(out int totalPlayers, out int finishedPlayers)
     {
-        totalPlayers = 0;
-        finishedPlayers = 0;
+        IReadOnlyList<PlayerProgress> finalPlayers = _springTimer != null ? _springTimer.RoundResults : null;
+        totalPlayers = finalPlayers?.Count ?? _rankedPlayers.Count;
+        finishedPlayers = _finishedPlayers;
 
-        NetworkManager networkManager = NetworkManager.Singleton;
-
-        if (networkManager == null ||
-            !networkManager.IsListening ||
-            networkManager.SpawnManager == null)
-        {
+        if (finalPlayers == null)
             return;
-        }
 
-        foreach (NetworkObject networkObject in
-                 networkManager.SpawnManager.SpawnedObjectsList)
+        finishedPlayers = 0;
+        for (int i = 0; i < finalPlayers.Count; i++)
         {
-            if (networkObject == null ||
-                !networkObject.IsPlayerObject ||
-                !networkObject.TryGetComponent(
-                    out SpringPlayerMovementInput player))
-            {
-                continue;
-            }
-
-            totalPlayers++;
-
-            if (player.HasFinished)
+            if (finalPlayers[i].HasFinished)
                 finishedPlayers++;
         }
     }
 
-    public IReadOnlyList<PlayerProgress> FinalPlayers
-    {
-        get
-        {
-            if (!_raceFinished)
-            {
-                _finalPlayers.Clear();
-                return _finalPlayers;
-            }
-
-            CaptureFinalProgress();
-            _finalPlayers.Clear();
-
-            foreach (PlayerProgress player in _players.Values)
-                _finalPlayers.Add(player);
-
-            _finalPlayers.Sort(CompareFinalResults);
-            return _finalPlayers;
-        }
-    }
+    public IReadOnlyList<PlayerProgress> FinalPlayers =>
+        _springTimer != null ? _springTimer.RoundResults : null;
 
     void Awake()
     {
@@ -122,40 +101,30 @@ public class RaceProgressTracker : MonoBehaviour
 
     void Update()
     {
-        if (_raceFinished ||
-            _spawnPoint == null ||
-            _finishPoint == null ||
-            _springTimer == null)
-        {
+        if (RaceFinished || _springTimer == null || _routeLength <= Mathf.Epsilon ||
+            Time.unscaledTime < _nextProgressTime)
             return;
-        }
 
         NetworkManager networkManager = NetworkManager.Singleton;
-
-        if (networkManager == null || !networkManager.IsListening)
+        if (networkManager == null || !networkManager.IsListening || networkManager.SpawnManager == null)
             return;
 
-        if (_routeLength <= Mathf.Epsilon)
-            return;
-
+        _nextProgressTime = Time.unscaledTime + ProgressIntervalSeconds;
         CapturePlayerProgress(networkManager);
-        RefreshRankedPlayers();
 
-        if (_rankedPlayers.Count == 0)
+        if (!networkManager.IsServer)
             return;
 
-        if (AllPlayersFinished())
+        if (_springTimer.GameplayStarted && _rankedPlayers.Count > 0 && _finishedPlayers == _rankedPlayers.Count)
         {
-            FinishRace(true, networkManager.IsServer);
+            FinishRace(networkManager, true);
             return;
         }
 
-        if (networkManager.IsServer && Time.time >= _nextPrintTime)
+        if (_debugLogs && Time.time >= _nextPrintTime)
         {
             _nextPrintTime = Time.time + PrintIntervalSeconds;
-
-            if (_debugLogs)
-                Debug.Log(BuildLiveLeaderboard(), this);
+            Debug.Log(BuildLiveLeaderboard(), this);
         }
     }
 
@@ -163,7 +132,7 @@ public class RaceProgressTracker : MonoBehaviour
     {
         NetworkManager networkManager = NetworkManager.Singleton;
 
-        if (_raceFinished ||
+        if (RaceFinished ||
             _springTimer == null ||
             !_springTimer.GameplayStarted ||
             networkManager == null ||
@@ -173,173 +142,127 @@ public class RaceProgressTracker : MonoBehaviour
             return;
         }
 
-        NetworkObject networkObject =
-            player.GetComponent<NetworkObject>();
-
-        if (networkObject == null || !player.MarkFinished())
+        if (!player.MarkFinished())
             return;
 
-        ulong clientId = networkObject.OwnerClientId;
-        PlayerRosterEntry? rosterEntry = FindRosterEntry(clientId);
-
-        PlayerProgress finishedPlayer = new PlayerProgress
-        {
-            ClientId = clientId,
-            PlayerId = rosterEntry.HasValue
-                ? rosterEntry.Value.PlayerId
-                : -1,
-            PlayerName = rosterEntry.HasValue
-                ? rosterEntry.Value.Username
-                : $"Player {clientId + 1}",
-            Progress = 100f,
-            HasFinished = true,
-            FinishTime = _springTimer.ElapsedTime
-        };
-
-        _players[clientId] = finishedPlayer;
-        _finishTimes[clientId] = _springTimer.ElapsedTime;
         player.SetFinishTime(_springTimer.ElapsedTime);
-        RefreshRankedPlayers();
+        RememberRoundPlayer(ReadProgress(player));
+        _nextProgressTime = 0f;
     }
 
-    void RefreshRankedPlayers()
+
+    void CapturePlayerProgress(NetworkManager networkManager)
     {
         _rankedPlayers.Clear();
-        _rankedPlayers.AddRange(_players.Values);
+        _finishedPlayers = 0;
+
+        foreach (NetworkObject networkObject in networkManager.SpawnManager.SpawnedObjectsList)
+        {
+            if (networkObject == null || !networkObject.IsPlayerObject ||
+                !networkObject.TryGetComponent(out SpringPlayerMovementInput player))
+                continue;
+
+            PlayerProgress progress = ReadProgress(player);
+            if (networkManager.IsServer)
+                progress = RememberRoundPlayer(progress);
+
+            _rankedPlayers.Add(progress);
+            if (progress.HasFinished)
+                _finishedPlayers++;
+        }
 
         _rankedPlayers.Sort((a, b) =>
         {
             int progressOrder = b.Progress.CompareTo(a.Progress);
-
-            return progressOrder != 0
-                ? progressOrder
-                : a.ClientId.CompareTo(b.ClientId);
+            return progressOrder != 0 ? progressOrder : a.ClientId.CompareTo(b.ClientId);
         });
     }
 
-    void CapturePlayerProgress(NetworkManager networkManager)
+    PlayerProgress ReadProgress(SpringPlayerMovementInput player)
     {
-        foreach (NetworkObject networkObject in
-                 networkManager.SpawnManager.SpawnedObjectsList)
+        ulong clientId = player.OwnerClientId;
+        PlayerRosterEntry? entry = PlayerRoster.Local != null ? PlayerRoster.Local.FindByClientId(clientId) : null;
+        if (entry == null && !_fallbackNames.ContainsKey(clientId))
+            _fallbackNames.Add(clientId, $"Player {clientId + 1}");
+
+        return new PlayerProgress
         {
-            if (networkObject == null ||
-                !networkObject.IsPlayerObject ||
-                !networkObject.TryGetComponent(
-                    out SpringPlayerMovementInput player))
-            {
-                continue;
-            }
-
-            ulong clientId = networkObject.OwnerClientId;
-
-            float progress = player.HasFinished
-                ? 100f
-                : Mathf.Min(99f, GetRouteProgress(player.transform.position) * 100f);
-
-            PlayerRosterEntry? rosterEntry =
-                FindRosterEntry(clientId);
-
-            _players[clientId] = new PlayerProgress
-            {
-                ClientId = clientId,
-                PlayerId = rosterEntry.HasValue
-                    ? rosterEntry.Value.PlayerId
-                    : -1,
-                PlayerName = rosterEntry.HasValue
-                    ? rosterEntry.Value.Username
-                    : $"Player {clientId + 1}",
-                Progress = progress,
-                Points = player.FinalPoints,
-                HasFinished = player.HasFinished,
-                FinishTime = player.FinishTime
-            };
-        }
+            ClientId = clientId,
+            PlayerId = entry?.PlayerId ?? -1,
+            PlayerName = entry.HasValue ? entry.Value.Username : _fallbackNames[clientId],
+            Progress = player.HasFinished ? 100f : Mathf.Min(99f, GetRouteProgress(player.transform.position) * 100f),
+            HasFinished = player.HasFinished,
+            FinishTime = player.FinishTime
+        };
     }
 
-    bool AllPlayersFinished()
+    PlayerProgress RememberRoundPlayer(PlayerProgress progress)
     {
-        if (_rankedPlayers.Count == 0)
-            return false;
+        if (progress.PlayerId < 0)
+            return progress;
 
-        foreach (PlayerProgress player in _rankedPlayers)
+        // Rejoining can give a seat a new network client id. Keep its first finish result.
+        if (_roundPlayers.TryGetValue(progress.PlayerId, out PlayerProgress previous) && previous.HasFinished)
         {
-            if (player.Progress < 100f)
-                return false;
+            progress.Progress = previous.Progress;
+            progress.HasFinished = previous.HasFinished;
+            progress.FinishTime = previous.FinishTime;
         }
 
-        return true;
-    }
-
-    bool AnyPlayerFinished()
-    {
-        foreach (PlayerProgress player in _players.Values)
-        {
-            if (player.HasFinished)
-                return true;
-        }
-
-        return false;
+        _roundPlayers[progress.PlayerId] = progress;
+        return progress;
     }
 
     void HandleTimerExpired()
     {
         NetworkManager networkManager = NetworkManager.Singleton;
 
-        FinishRace(false, networkManager == null || networkManager.IsServer);
+        if (networkManager != null && networkManager.IsServer && networkManager.SpawnManager != null)
+            FinishRace(networkManager, false);
     }
 
-    void FinishRace(bool allPlayersFinished, bool shouldLog)
+    void FinishRace(NetworkManager networkManager, bool allPlayersFinished)
     {
-        if (_raceFinished)
+        if (RaceFinished)
             return;
 
-        CaptureFinalProgress();
-        AssignFinalPoints();
-        RefreshRankedPlayers();
-        _raceFinished = true;
-
-        // On timeout SpringTimer has already entered its Finished state
-        if (_springTimer.IsRunning)
-            _springTimer.StopTimer();
-
-        if (shouldLog)
+        CapturePlayerProgress(networkManager);
+        List<PlayerProgress> results = new(_roundPlayers.Values);
+        foreach (PlayerProgress player in _rankedPlayers)
         {
-            if (allPlayersFinished)
-                _springTimer.PlayVictorySound();
-            else if (AnyPlayerFinished())
-                _springTimer.PlayRaceIncompleteSound();
-            else
-                _springTimer.PlayNoPlayersFinishedSound();
+            if (player.PlayerId < 0)
+                results.Add(player);
         }
 
-        if (!shouldLog || !_debugLogs)
-            return;
+        bool anyPlayerFinished = false;
+        for (int i = 0; i < results.Count; i++)
+        {
+            PlayerProgress player = results[i];
+            anyPlayerFinished |= player.HasFinished;
+            player.Points = _pointsEventScript != null
+                ? _pointsEventScript.CalculatePoints(player.Progress)
+                : Mathf.Clamp(Mathf.RoundToInt(player.Progress), 0, 100);
 
-        StringBuilder message = new StringBuilder();
+            if (player.PlayerId >= 0)
+                PlayerRoster.AddPoints(player.PlayerId, player.Points);
+            else
+                Debug.LogWarning($"Pogo Park could not award points: client {player.ClientId} has no roster seat.", this);
+
+            results[i] = player;
+        }
+
+        results.Sort(CompareFinalResults);
+        _springTimer.PublishRoundResults(results.ToArray());
 
         if (allPlayersFinished)
-            message.AppendLine("All players reached the end!");
+            _springTimer.PlayVictorySound();
+        else if (anyPlayerFinished)
+            _springTimer.PlayRaceIncompleteSound();
+        else
+            _springTimer.PlayNoPlayersFinishedSound();
 
-        message.Append(BuildFinalResults());
-        Debug.Log(message.ToString());
-    }
-
-    void CaptureFinalProgress()
-    {
-        if (_spawnPoint == null || _finishPoint == null)
-            return;
-
-        NetworkManager networkManager = NetworkManager.Singleton;
-
-        if (networkManager == null ||
-            !networkManager.IsListening ||
-            networkManager.SpawnManager == null)
-        {
-            return;
-        }
-
-        if (_routeLength > Mathf.Epsilon)
-            CapturePlayerProgress(networkManager);
+        if (_debugLogs)
+            Debug.Log(BuildFinalResults(), this);
     }
 
     void RebuildRoute()
@@ -475,88 +398,6 @@ public class RaceProgressTracker : MonoBehaviour
         }
     }
 
-    void AssignFinalPoints()
-    {
-        NetworkManager networkManager = NetworkManager.Singleton;
-        bool isServer = networkManager != null && networkManager.IsServer;
-        List<ulong> clientIds = new List<ulong>(_players.Keys);
-
-        foreach (ulong clientId in clientIds)
-        {
-            PlayerProgress player = _players[clientId];
-
-            player.Points = _pointsEventScript != null
-                ? _pointsEventScript.CalculatePoints(player.Progress)
-                : Mathf.Clamp(
-                    Mathf.RoundToInt(player.Progress),
-                    0,
-                    100);
-
-            // The server adds this round's points to the player's session total
-            if (isServer)
-            {
-                PlayerRoster roster = PlayerRoster.Local;
-
-                PlayerRosterEntry? rosterEntry =
-                    roster != null
-                        ? roster.FindByClientId(clientId)
-                        : null;
-
-                if (rosterEntry.HasValue)
-                {
-                    player.PlayerId = rosterEntry.Value.PlayerId;
-
-                    PlayerRoster.AddPoints(
-                        player.PlayerId,
-                        player.Points);
-                }
-                else
-                {
-                    Debug.LogWarning(
-                        $"RaceProgressTracker: client {clientId} is not on PlayerRoster; " +
-                        "their points were not added to the session total.",
-                        this);
-                }
-            }
-
-            _players[clientId] = player;
-
-            if (networkManager == null ||
-                !networkManager.IsServer ||
-                networkManager.SpawnManager == null)
-            {
-                continue;
-            }
-
-            foreach (NetworkObject networkObject in
-                     networkManager.SpawnManager.SpawnedObjectsList)
-            {
-                if (networkObject == null ||
-                    !networkObject.IsPlayerObject ||
-                    networkObject.OwnerClientId != clientId)
-                {
-                    continue;
-                }
-
-                if (networkObject.TryGetComponent(
-                    out SpringPlayerMovementInput movement))
-                {
-                    movement.SetFinalPoints(player.Points);
-                }
-
-                break;
-            }
-        }
-    }
-
-    static PlayerRosterEntry? FindRosterEntry(ulong clientId)
-    {
-        PlayerRoster roster = PlayerRoster.Local;
-
-        return roster != null
-            ? roster.FindByClientId(clientId)
-            : null;
-    }
 
     string BuildLiveLeaderboard()
     {
@@ -583,10 +424,7 @@ public class RaceProgressTracker : MonoBehaviour
 
     string BuildFinalResults()
     {
-        List<PlayerProgress> players =
-            new List<PlayerProgress>(_players.Values);
-
-        players.Sort(CompareFinalResults);
+        IReadOnlyList<PlayerProgress> players = FinalPlayers;
 
         StringBuilder message = new StringBuilder();
 
@@ -604,12 +442,10 @@ public class RaceProgressTracker : MonoBehaviour
                 .Append(players[i].Points)
                 .Append(" points, ");
 
-            if (_finishTimes.TryGetValue(
-                    players[i].ClientId,
-                    out float finishTime))
+            if (players[i].HasFinished)
             {
                 message.Append(
-                    finishTime.ToString(
+                    players[i].FinishTime.ToString(
                         "F3",
                         CultureInfo.InvariantCulture))
                     .Append('s');

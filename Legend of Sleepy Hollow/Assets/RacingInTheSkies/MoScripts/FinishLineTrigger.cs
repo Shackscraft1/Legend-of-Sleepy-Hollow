@@ -1,37 +1,44 @@
-using System;
 using TMPro;
-using Unity.Netcode;
 using UnityEngine;
 
-public class FinishLineTrigger : NetworkBehaviour
+[RequireComponent(typeof(BoxCollider))]
+public class FinishLineTrigger : MonoBehaviour
 {
-    [SerializeField] RacingGameManager gameManager;
-    [SerializeField] SessionManager sessionManager;
-    [SerializeField] TextMeshProUGUI finishLineText;
+    [SerializeField] TMP_Text finishLineText;
     [SerializeField] AudioSource finishLineSound;
-    public bool DidSomeoneFinish => someoneFinished.Value;
-    public int PlayerFinished => playerFinished.Value;
-    readonly NetworkVariable<bool> someoneFinished = new();
-    readonly NetworkVariable<int> playerFinished = new();
+    Matrix4x4 worldToGate;
+    Vector3 center;
+    Vector3 halfSize;
 
-    void OnTriggerEnter(Collider other)
+    internal float FinishX { get; private set; }
+
+    void Awake()
     {
-        if (!IsServer) return;
-        
-        if (other.gameObject.CompareTag("Plane"))
-        {
-            // Debug.Log("Player: " + other.gameObject.GetComponent<NetworkObject>().OwnerClientId + " crossed finish line.");
-            // Debug.Log(typeof(other.gameObject.GetComponent<NetworkObject>().OwnerClientId));
+        BoxCollider gate = GetComponent<BoxCollider>();
+        worldToGate = gate.transform.worldToLocalMatrix;
+        center = gate.center;
+        halfSize = gate.size * 0.5f;
+        FinishX = gate.transform.TransformPoint(center).x;
+    }
+
+    internal bool CrossedForward(Vector3 previous, Vector3 current)
+    {
+        Vector3 from = worldToGate.MultiplyPoint3x4(previous) - center;
+        Vector3 to = worldToGate.MultiplyPoint3x4(current) - center;
+        if (from.x >= 0f || to.x < 0f)
+            return false;
+
+        Vector3 crossing = Vector3.LerpUnclamped(from, to, -from.x / (to.x - from.x));
+        return Mathf.Abs(crossing.y) <= halfSize.y && Mathf.Abs(crossing.z) <= halfSize.z;
+    }
+
+    internal void ShowResult(int score)
+    {
+        finishLineText.gameObject.SetActive(score != PlaneController.Racing);
+        if (score == PlaneController.Racing)
+            return;
+        finishLineText.text = score == 100 ? "Finished • 100 points" : $"DNF • {score}% progress";
+        if (score == 100)
             finishLineSound.Play();
-            finishLineText.gameObject.SetActive(true);
-            someoneFinished.Value = true;
-            // Debug.Log("Did someone finish? " + someoneFinished.Value);
-            // playerFinished.Value = other.gameObject.GetComponent<NetworkObject>().OwnerClientId;
-            // finishLineText.enabled = true;
-            finishLineText.text = "Player: " + other.gameObject.GetComponent<NetworkObject>().OwnerClientId +
-                                  " crossed finish line.";
-            gameManager.OnFinishLineReached();
-            // finishLineSound.Stop();
-        }
     }
 }

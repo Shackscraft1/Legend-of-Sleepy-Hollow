@@ -8,7 +8,6 @@ public class HorsemenLeaderBoard : MonoBehaviour
    [SerializeField] HorsemenGameManager gameManager;
     [SerializeField] RectTransform _slotContainer;
     [SerializeField] RectTransform _slotTemplate;
-    [SerializeField, Min(1f)] float _rowSpacing = 20;
 
     const float RefreshIntervalSeconds = 0.2f;
     float _nextRefreshTime;

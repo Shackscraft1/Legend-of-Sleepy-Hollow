@@ -244,7 +244,7 @@ public class SessionHud : MonoBehaviour
         bool connecting = state.connecting || (handoff != null && handoff.IsStarting);
         bool idle = !state.connected && !connecting && !travelling;
         bool canReturn = state.connected && !travelling && manager != null && manager.IsServer &&
-            gameObject.scene.name != _overworldSceneName;
+            handoff?.IsSplitRound != true && gameObject.scene.name != _overworldSceneName;
 
         _statusText.text = state.status;
         bool showConnectButtons = _sessionPanel == null ? !state.connected : idle;

@@ -27,6 +27,12 @@ public class SpringEndGameReturn : MonoBehaviour
             return;
         }
 
+        if (OverworldSessionHandoff.Local is { } handoff && handoff.Manager == networkManager)
+        {
+            if (networkManager.IsServer) handoff.Travel(_overworldSceneName);
+            return;
+        }
+
         if (!networkManager.IsServer)
         {
             if (PlayerRoster.Local != null && PlayerRoster.Local.IsSpawned)

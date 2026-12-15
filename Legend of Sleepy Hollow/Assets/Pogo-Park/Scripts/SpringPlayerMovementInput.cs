@@ -9,6 +9,11 @@ public class SpringPlayerMovementInput : NetworkBehaviour
     [SerializeField] Rigidbody _body;
     [SerializeField] Collider _springOriginCollider;
     SpringTimer _springTimer;
+    NetworkTransform _networkTransform;
+    FallRespawnTrigger _boardLimits;
+    Collider[] _playerColliders;
+    readonly RaycastHit[] _groundHits = new RaycastHit[16];
+    float _fullChargeLaunchSpeed;
 
     [Header("Tilt")]
     [SerializeField] float _turnSpeedDegreesPerSecond = 270f;
@@ -33,6 +38,8 @@ public class SpringPlayerMovementInput : NetworkBehaviour
 
     float _turnInput;
     bool _spaceHeld;
+    float _sentTurnInput;
+    bool _sentSpaceHeld;
     bool _spaceWasHeld;
     float _tilt;
     float _chargeTime;
@@ -47,7 +54,7 @@ public class SpringPlayerMovementInput : NetworkBehaviour
     bool _groundedStateInitialized;
     bool _wasGrounded;
     bool _suppressLandingAudioUntilGrounded;
-    bool _gravityOrientationPending;
+    bool _bodyGravityInverted;
 
     NetworkVariable<bool> _gravityInverted = new NetworkVariable<bool>(
         false,
@@ -64,11 +71,6 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server);
 
-    NetworkVariable<int> _finalPoints = new NetworkVariable<int>(
-        0,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server);
-
     NetworkVariable<float> _nextLaunchMultiplier = new NetworkVariable<float>(
         1f,
         NetworkVariableReadPermission.Everyone,
@@ -78,7 +80,6 @@ public class SpringPlayerMovementInput : NetworkBehaviour
     public Collider SpringOriginCollider => _springOriginCollider;
     public bool HasFinished => _hasFinished.Value;
     public float FinishTime => _finishTime.Value;
-    public int FinalPoints => _finalPoints.Value;
     public bool HasNextBounceBoost => _nextLaunchMultiplier.Value > 1f;
     public int LaunchSequence => _launchSequence;
     public bool IsGravityInverted => _gravityInverted.Value;
@@ -105,6 +106,8 @@ public class SpringPlayerMovementInput : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        _sentTurnInput = 0f;
+        _sentSpaceHeld = false;
         _wasGrounded = IsSpringOriginGrounded;
         _groundedStateInitialized = true;
     }
@@ -137,12 +140,6 @@ public class SpringPlayerMovementInput : NetworkBehaviour
             _finishTime.Value = Mathf.Max(0f, finishTime);
     }
 
-    public void SetFinalPoints(int points)
-    {
-        if (IsServer && IsSpawned)
-            _finalPoints.Value = Mathf.Clamp(points, 0, 100);
-    }
-
     // Sets this player's gravity on the server. The setting remains until another zone changes it
     public void SetGravityInverted(bool inverted)
     {
@@ -150,8 +147,8 @@ public class SpringPlayerMovementInput : NetworkBehaviour
             return;
 
         _gravityInverted.Value = inverted;
-        _gravityOrientationPending = true;
         _lastSupportTime = float.NegativeInfinity;
+        _lastSupportBody = null;
         _chargeTime = 0f;
         _spaceWasHeld = false;
         _groundResponsePausedUntil = Time.fixedTime;
@@ -194,6 +191,10 @@ public class SpringPlayerMovementInput : NetworkBehaviour
                 _springOriginCollider = origin.GetComponent<Collider>();
         }
 
+        _networkTransform = GetComponent<NetworkTransform>();
+        _boardLimits = FindFirstObjectByType<FallRespawnTrigger>();
+        _playerColliders = GetComponentsInChildren<Collider>();
+        _fullChargeLaunchSpeed = CalculateFullChargeLaunchSpeed();
         _springTimer = FindFirstObjectByType<SpringTimer>();
 
         // Gravity is applied manually so each player can have an independent direction
@@ -224,14 +225,19 @@ public class SpringPlayerMovementInput : NetworkBehaviour
             spaceHeld = keys.spaceKey.isPressed;
         }
 
-        // The host is also the server so it should apply its own input directly
+        // Reliable changes avoid a dropped release while sending nothing for held or idle input.
+        if (turn == _sentTurnInput && spaceHeld == _sentSpaceHeld)
+            return;
+
+        _sentTurnInput = turn;
+        _sentSpaceHeld = spaceHeld;
         if (IsServer)
             SetInput(turn, spaceHeld);
         else
             SendInputRpc(turn, spaceHeld);
     }
 
-    [Rpc(SendTo.Server, Delivery = RpcDelivery.Unreliable)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     void SendInputRpc(float turn, bool spaceHeld)
     {
         SetInput(turn, spaceHeld);
@@ -311,6 +317,9 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         if (!IsSpawned || !IsServer)
             return;
 
+        if (!HasFinished && _boardLimits != null && _boardLimits.TryRespawnOutside(this))
+            return;
+
         if (HasFinished)
         {
             SetChargeLoopAudio(false);
@@ -340,8 +349,8 @@ public class SpringPlayerMovementInput : NetworkBehaviour
             return;
         }
 
-        if (_gravityOrientationPending)
-            ApplyGravityChangeWithoutCrossingSurface();
+        if (_bodyGravityInverted != _gravityInverted.Value)
+            ApplyGravityOrientation();
 
         bool grounded = SpringOriginGrounded;
 
@@ -371,7 +380,9 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         }
         else
         {
-            _tilt += _turnInput * _turnSpeedDegreesPerSecond * Time.fixedDeltaTime;
+            // A and D still lean toward screen-left and screen-right when upside down.
+            float turn = _gravityInverted.Value ? -_turnInput : _turnInput;
+            _tilt += turn * _turnSpeedDegreesPerSecond * Time.fixedDeltaTime;
 
             if (grounded)
             {
@@ -427,24 +438,31 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         return Quaternion.Euler(0f, 0f, _tilt + gravityRotation);
     }
 
-    void ApplyGravityChangeWithoutCrossingSurface()
+    void ApplyGravityOrientation()
     {
-        _gravityOrientationPending = false;
+        _bodyGravityInverted = _gravityInverted.Value;
 
-        Vector3 worldCenterOfMass = _body.worldCenterOfMass;
-        Vector3 localCenterOfMass = _body.centerOfMass;
-        Quaternion targetRotation = GetPlayerRotation();
-        Vector3 targetPosition = worldCenterOfMass - targetRotation * localCenterOfMass;
-
-        NetworkTransform networkTransform = GetComponent<NetworkTransform>();
-
-        if (networkTransform != null)
-            networkTransform.Teleport(targetPosition, targetRotation, transform.localScale);
-        else
+        // A half-turn around the collider bounds midpoint preserves their XY footprint.
+        // Rotating about the heavier upper body can push the spring tip through the floor or ceiling.
+        Bounds footprint = _springOriginCollider.bounds;
+        foreach (Collider collider in _playerColliders)
         {
-            _body.position = targetPosition;
-            _body.rotation = targetRotation;
+            if (collider.enabled && !collider.isTrigger && collider.attachedRigidbody == _body)
+                footprint.Encapsulate(collider.bounds);
         }
+
+        Vector3 targetPosition = _body.position;
+        targetPosition.x = 2f * footprint.center.x - targetPosition.x;
+        targetPosition.y = 2f * footprint.center.y - targetPosition.y;
+        TeleportBody(targetPosition, Quaternion.AngleAxis(180f, Vector3.forward) * _body.rotation);
+    }
+
+    void TeleportBody(Vector3 position, Quaternion rotation)
+    {
+        _body.position = position;
+        _body.rotation = rotation;
+        if (_networkTransform != null)
+            _networkTransform.Teleport(position, rotation, transform.localScale);
     }
 
     bool IsWaitingForStart =>
@@ -452,15 +470,17 @@ public class SpringPlayerMovementInput : NetworkBehaviour
 
     bool IsNearGround()
     {
-        RaycastHit[] hits = Physics.RaycastAll(
+        int hitCount = Physics.RaycastNonAlloc(
             _body.worldCenterOfMass,
             GravityDirection,
+            _groundHits,
             _uprightRecoveryDistance,
             Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
 
-        foreach (RaycastHit hit in hits)
+        for (int i = 0; i < hitCount; i++)
         {
+            RaycastHit hit = _groundHits[i];
             if (hit.rigidbody == _body ||
                 Vector3.Dot(hit.normal, -GravityDirection) < _minimumGroundNormalDot)
             {
@@ -473,19 +493,12 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         return false;
     }
 
-    void Launch()
+    float CalculateFullChargeLaunchSpeed()
     {
-        if (_springSettings.frequencyHz <= 0f ||
-            _maximumCompressionMeters <= 0f)
-        {
-            return;
-        }
+        if (_springSettings.frequencyHz <= 0f || _maximumCompressionMeters <= 0f)
+            return 0f;
 
-        float charge01 = Mathf.Clamp01(
-            _chargeTime / Mathf.Max(0.05f, _secondsToFullCharge));
-
-        float compression = _maximumCompressionMeters * charge01;
-
+        // The spring is linear: simulate full compression once and scale by charge at release.
         FloatSpring spring = new FloatSpring
         {
             equilibrium = _springSettings.equilibrium,
@@ -493,29 +506,28 @@ public class SpringPlayerMovementInput : NetworkBehaviour
             dampingRatio = _springSettings.dampingRatio
         };
 
-        spring.SetValue(spring.equilibrium - compression);
+        spring.SetValue(spring.equilibrium - _maximumCompressionMeters);
 
         const float step = 1f / 120f;
-        float launchSpeed = 0f;
-
         for (int i = 0; i < 720; i++)
         {
             spring.Advance(step);
-
             if (spring.Value >= spring.equilibrium)
-            {
-                launchSpeed = Mathf.Max(0f, spring.Velocity);
-                break;
-            }
+                return Mathf.Max(0f, spring.Velocity);
         }
 
+        return 0f;
+    }
+
+    void Launch()
+    {
         float launchMultiplier = _nextLaunchMultiplier.Value;
-        launchSpeed *= launchMultiplier;
+        float launchSpeed = _fullChargeLaunchSpeed * Charge01 * launchMultiplier;
         _lastLaunchSpeed = launchSpeed;
 
         if (launchSpeed > 0f)
         {
-            _lastLaunchDirection = _body.transform.up;
+            _lastLaunchDirection = GetPlayerRotation() * Vector3.up;
             _lastLaunchTime = Time.time;
             _launchSequence++;
 
@@ -605,37 +617,7 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         if (!IsServer || !IsSpawned || HasFinished || checkpoint == null)
             return false;
 
-        SetChargeLoopAudio(false);
-
-        // Make sure the player is respawned without any of its previous values affecting it
-        _turnInput = 0f;
-        _spaceHeld = false;
-        _spaceWasHeld = false;
-        _chargeTime = 0f;
-        _tilt = 0f;
-        _lastSupportTime = float.NegativeInfinity;
-        _groundResponsePausedUntil = Time.fixedTime;
-        _groundedStateInitialized = false;
-        _wasGrounded = false;
-        _lastLaunchSpeed = 0f;
-        _lastLaunchDirection = Vector3.zero;
-        _nextLaunchMultiplier.Value = 1f;
-
-        Vector3 position = checkpoint.position;
-        Quaternion rotation = GetPlayerRotation();
-
-        _body.linearVelocity = Vector3.zero;
-        _body.angularVelocity = Vector3.zero;
-
-        NetworkTransform networkTransform = GetComponent<NetworkTransform>();
-        if (networkTransform != null)
-            networkTransform.Teleport(position, rotation, transform.localScale);
-        else
-        {
-            _body.position = position;
-            _body.rotation = rotation;
-        }
-
+        Respawn(checkpoint.position);
         return true;
     }
 
@@ -644,41 +626,32 @@ public class SpringPlayerMovementInput : NetworkBehaviour
         if (!IsServer || !IsSpawned || HasFinished || _body == null)
             return false;
 
-        SetChargeLoopAudio(false);
+        Respawn(position);
+        RespawnErrorAudioRpc(soundPosition);
+        return true;
+    }
 
-        _turnInput = 0f;
-        _spaceHeld = false;
+    void Respawn(Vector3 position)
+    {
+        SetChargeLoopAudio(false);
         _spaceWasHeld = false;
         _chargeTime = 0f;
         _tilt = 0f;
+        _gravityInverted.Value = false;
+        _bodyGravityInverted = false;
         _lastSupportTime = float.NegativeInfinity;
+        _lastSupportBody = null;
         _groundResponsePausedUntil = Time.fixedTime;
-
-        NetworkTransform networkTransform = GetComponent<NetworkTransform>();
-
-        if (networkTransform != null)
-        {
-            networkTransform.Teleport(
-                position,
-                GetPlayerRotation(),
-                transform.localScale);
-        }
-        else
-        {
-            _body.position = position;
-            _body.rotation = GetPlayerRotation();
-        }
-
-        _body.linearVelocity = Vector3.zero;
-        _body.angularVelocity = Vector3.zero;
-
-        // Prevent respawning onto the start area from triggering a landing sound
         _wasGrounded = false;
         _groundedStateInitialized = true;
         _suppressLandingAudioUntilGrounded = true;
+        _lastLaunchSpeed = 0f;
+        _lastLaunchDirection = Vector3.zero;
+        _nextLaunchMultiplier.Value = 1f;
 
-        RespawnErrorAudioRpc(soundPosition);
-        return true;
+        _body.linearVelocity = Vector3.zero;
+        _body.angularVelocity = Vector3.zero;
+        TeleportBody(position, Quaternion.identity);
     }
 
     [Rpc(SendTo.ClientsAndHost)]

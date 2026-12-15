@@ -3432,7 +3432,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bf4c5823ede615d40b6f1af183443564, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RaceProgressHandler
+  m_EditorClassIdentifier: Assembly-CSharp::RaceProgressTracker
   _spawnPoint: {fileID: 2064335762}
   _finishPoint: {fileID: 1333523892}
   _springTimer: {fileID: 314746348}
@@ -12290,7 +12290,6 @@ GameObject:
   - component: {fileID: 1302856623}
   - component: {fileID: 1302856626}
   - component: {fileID: 1302856622}
-  - component: {fileID: 1302856621}
   - component: {fileID: 1302856625}
   m_Layer: 0
   m_Name: CinemachineCamera
@@ -12299,14 +12298,46 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!1 &1302856627
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1302856628}
+  - component: {fileID: 1302856621}
+  m_Layer: 0
+  m_Name: Camera Overview Target
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1302856628
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1302856627}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1302856621
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1302856620}
-  m_Enabled: 1
+  m_GameObject: {fileID: 1302856627}
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e5eb80d8e62d9d145bb50fb783c0f731, type: 3}
   m_Name: 
@@ -12323,7 +12354,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1302856620}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4eb4843bae7d24943842ea23130dcd55, type: 3}
   m_Name: 
@@ -12336,7 +12367,7 @@ MonoBehaviour:
   LateralAdjustment: 0
   FovRange: {x: 90, y: 100}
   DollyRange: {x: -100, y: 100}
-  OrthoSizeRange: {x: 30, y: 70}
+  OrthoSizeRange: {x: 14, y: 150}
 --- !u!114 &1302856623
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12362,7 +12393,7 @@ MonoBehaviour:
     CustomLookAtTarget: 0
   Lens:
     FieldOfView: 70
-    OrthographicSize: 5
+    OrthographicSize: 14
     NearClipPlane: 0
     FarClipPlane: 1000
     Dutch: 0
@@ -12409,11 +12440,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpringCameraFollow
   _cinemachineCamera: {fileID: 1302856623}
   _targetGroup: {fileID: 1302856621}
-  _middleTarget: {fileID: 1859613815}
-  _playerWeight: 5.5
-  _playerRadius: 0.35
-  _mapFocusWeight: 6
-  _mapFocusRadius: 1
+  _startTarget: {fileID: 2064335762}
+  _playerRadius: 3
 --- !u!114 &1302856626
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12439,7 +12467,7 @@ MonoBehaviour:
       Offset: {x: 0, y: 0}
   CenterOnActivate: 1
   TargetOffset: {x: 0, y: 0, z: 0}
-  Damping: {x: 1, y: 1, z: 1}
+  Damping: {x: 0.25, y: 0.25, z: 0.25}
   Lookahead:
     Enabled: 0
     Time: 0
@@ -13066,7 +13094,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0f07249b7b63d7841990a9b2da128d7f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PointsEventScript
-  _raceProgressTracker: {fileID: 0}
+  _raceProgressTracker: {fileID: 314746344}
   defaultGlowColor: {r: 1, g: 0, b: 0, a: 1}
   partiallyTriggeredGlowColor: {r: 1, g: 0.55, b: 0.05, a: 1}
   triggeredGlowColor: {r: 0, g: 1, b: 0, a: 1}
@@ -13088,11 +13116,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4849905976849667316, guid: 87ce33159b63fca48906bc7a4e695239, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: -1.875
       objectReference: {fileID: 0}
     - target: {fileID: 4849905976849667316, guid: 87ce33159b63fca48906bc7a4e695239, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4849905976849667316, guid: 87ce33159b63fca48906bc7a4e695239, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 14
+      objectReference: {fileID: 0}
+    - target: {fileID: 4849905976849667316, guid: 87ce33159b63fca48906bc7a4e695239, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 23.75
       objectReference: {fileID: 0}
     - target: {fileID: 4849905976849667316, guid: 87ce33159b63fca48906bc7a4e695239, type: 3}
       propertyPath: m_LocalRotation.w
@@ -17306,7 +17342,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.5, y: 5, z: 1}
+  m_Size: {x: 1, y: 5, z: 1}
   m_Center: {x: 0, y: 3, z: 0}
 --- !u!114 &1930799621
 MonoBehaviour:
@@ -19211,7 +19247,7 @@ GameObject:
   - component: {fileID: 2031184379}
   - component: {fileID: 2031184378}
   m_Layer: 0
-  m_Name: Fall Trigger
+  m_Name: Board Limits
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -19230,7 +19266,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FallRespawnTrigger
   _spawnPositionHandler: {fileID: 2064335763}
-  _repeatTriggerDelay: 0.75
 --- !u!65 &2031184379
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -19250,7 +19285,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 400, y: 10, z: 30}
+  m_Size: {x: 172, y: 137, z: 4}
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!4 &2031184380
 Transform:
@@ -19261,7 +19296,7 @@ Transform:
   m_GameObject: {fileID: 2031184377}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: -70, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -20765,7 +20800,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 4884116580854715462, guid: dcb275ce633d38c40b2d633afb3aef70, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 90
+      value: 90.5
       objectReference: {fileID: 0}
     - target: {fileID: 4884116580854715462, guid: dcb275ce633d38c40b2d633afb3aef70, type: 3}
       propertyPath: m_LocalPosition.y
@@ -20774,6 +20809,10 @@ PrefabInstance:
     - target: {fileID: 4884116580854715462, guid: dcb275ce633d38c40b2d633afb3aef70, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4884116580854715462, guid: dcb275ce633d38c40b2d633afb3aef70, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 13
       objectReference: {fileID: 0}
     - target: {fileID: 4884116580854715462, guid: dcb275ce633d38c40b2d633afb3aef70, type: 3}
       propertyPath: m_LocalRotation.w
@@ -20901,6 +20940,7 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1302856624}
+  - {fileID: 1302856628}
   - {fileID: 203921257}
   - {fileID: 818219319}
   - {fileID: 483103479}

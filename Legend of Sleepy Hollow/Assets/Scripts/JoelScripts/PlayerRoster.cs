@@ -53,8 +53,8 @@ public class PlayerRoster : NetworkBehaviour
     bool UsesTeamColors => _mortalColors.Length > 0 || _ghostColors.Length > 0;
 
     public const string OverworldScene = "OverworldJ";
-    public const int MaxPlayers = 4;
-    const string FullSessionReason = "This session is full (4 players).";
+    public const int MaxPlayers = 8;
+    internal const int MaxMinigamePlayers = 4;
 
     // True while the session is sitting in the overworld scene.
     public static bool InOverworld => SceneManager.GetActiveScene().name == OverworldScene;
@@ -81,7 +81,7 @@ public class PlayerRoster : NetworkBehaviour
             is not { IsTravelling: true }
                 and not { IsRecoveryBlocking: true };
 
-    internal bool CanSwitchTeams => CanSetUsername && ClaimedPlayerCount() < MaxPlayers;
+    internal bool CanSwitchTeams => CanSetUsername && _cabinVotes.Count == 0 && _cabinDecision.Value.Cabin.IsEmpty;
 
     internal int ClaimedPlayerCount()
     {
@@ -439,45 +439,35 @@ public class PlayerRoster : NetworkBehaviour
     // change its baseline or apply that round's return bonus a second time.
     internal static void PrepareRoundSnapshot(PlayerRosterEntry[] players, bool returning)
     {
-        int mortals = 0,
-            ghosts = 0,
-            lastMortal = -1,
-            lastGhost = -1;
+        if (returning)
+        {
+            for (int i = 0; i < players.Length; i++)
+            {
+                PlayerRosterEntry row = players[i];
+                if (!row.UnderdogBonus) continue;
+                int gain = row.Points - row.RoundStartPoints;
+                if (gain > 0) row.AddPoints(gain);
+                row.RoundStartPoints = row.Points;
+                players[i] = row;
+            }
+            return;
+        }
+
+        int mortals = 0, ghosts = 0;
+        foreach (PlayerRosterEntry row in players)
+        {
+            if (row.ClientId == UnclaimedClientId) continue;
+            if (row.Team == GameTeam.Mortal) mortals++;
+            else ghosts++;
+        }
         for (int i = 0; i < players.Length; i++)
         {
             PlayerRosterEntry row = players[i];
-            row.UnderdogBonus = false;
-            if (!returning)
-                row.RoundStartPoints = row.Points;
+            row.RoundStartPoints = row.Points;
+            row.UnderdogBonus = row.ClientId != UnclaimedClientId && mortals > 0 && ghosts > 0
+                && (row.Team == GameTeam.Mortal ? mortals < ghosts : ghosts < mortals);
             players[i] = row;
-            if (row.ClientId == UnclaimedClientId)
-                continue;
-            if (row.Team == GameTeam.Mortal)
-            {
-                mortals++;
-                lastMortal = i;
-            }
-            else
-            {
-                ghosts++;
-                lastGhost = i;
-            }
         }
-
-        if (!returning)
-            return;
-        int underdog =
-            mortals == 1 && ghosts == 2 ? lastMortal
-            : ghosts == 1 && mortals == 2 ? lastGhost
-            : -1;
-        if (underdog < 0)
-            return;
-        PlayerRosterEntry solo = players[underdog];
-        int gain = solo.Points - solo.RoundStartPoints;
-        if (gain > 0)
-            solo.AddPoints(gain);
-        solo.UnderdogBonus = true;
-        players[underdog] = solo;
     }
 
     public void GetTeamTotals(out long mortal, out long ghost)
@@ -711,8 +701,10 @@ public class PlayerRoster : NetworkBehaviour
     // Connection plumbing: only the server may change seats.
     public bool ServerEnsureEntry(ulong clientId) => IsServer && EnsureEntry(clientId);
 
+    int Capacity => OverworldSessionHandoff.Local?.LegCapacity ?? MaxMinigamePlayers;
+
     internal string SeatRejectionReason() =>
-        ClaimedPlayerCount() >= MaxPlayers ? FullSessionReason : "No player color is available.";
+        ClaimedPlayerCount() >= Capacity ? $"This session is full ({Capacity} players)." : "No player color is available.";
 
     void ServerReleaseEntry(ulong clientId)
     {
@@ -728,6 +720,8 @@ public class PlayerRoster : NetworkBehaviour
             entry.ClientId = UnclaimedClientId; // points and id stay; seat opens up for a reconnect
             entry.ColorIndex = UnclaimedColorIndex;
             rows[index] = entry;
+            if (InOverworld && !NetworkManager.ShutdownInProgress &&
+                OverworldSessionHandoff.Local?.IsTravelling != true) BalanceTeams(rows);
         });
     }
 
@@ -737,7 +731,7 @@ public class PlayerRoster : NetworkBehaviour
             return false;
         if (FindByClientId(clientId).HasValue)
             return true;
-        if (ClaimedPlayerCount() >= MaxPlayers)
+        if (ClaimedPlayerCount() >= Capacity)
             return false;
 
         int preferredId = -1;
@@ -786,8 +780,10 @@ public class PlayerRoster : NetworkBehaviour
             break;
         }
 
-        if (seat < 0 && (preferredId >= 0 || !mortalAvailable))
+        if (seat < 0 && (preferredId >= 0 || !mortalAvailable && !ghostAvailable))
             return false;
+        TeamCounts(current, out int mortals, out int ghosts);
+        GameTeam initialTeam = ghostAvailable && (!mortalAvailable || ghosts < mortals) ? GameTeam.Ghost : GameTeam.Mortal;
         int playerId = seat >= 0 ? current[seat].PlayerId : current.Count;
         Commit(rows =>
         {
@@ -798,7 +794,7 @@ public class PlayerRoster : NetworkBehaviour
                     {
                         PlayerId = playerId,
                         Username = $"Player {clientId}",
-                        Team = GameTeam.Mortal,
+                        Team = initialTeam,
                     };
             entry.ClientId = clientId;
             entry.WasClaimed = true;
@@ -807,6 +803,7 @@ public class PlayerRoster : NetworkBehaviour
                 rows[seat] = entry;
             else
                 rows.Add(entry);
+            if (InOverworld && preferredId < 0) BalanceTeams(rows);
         });
         handoff?.RememberPlayer(clientId, playerId);
         return true;
@@ -968,6 +965,11 @@ public class PlayerRoster : NetworkBehaviour
         PlayerRosterEntry entry = _roster.Value.Rows[index];
         if (entry.Team == team)
             return;
+        TeamCounts(_roster.Value.Rows, out int mortals, out int ghosts);
+        int targetSize = team == GameTeam.Mortal ? mortals : ghosts;
+        int previousSize = entry.Team == GameTeam.Mortal ? mortals : ghosts;
+        if (targetSize + 1 > previousSize)
+            return;
         byte colorIndex = UnclaimedColorIndex;
         if (
             entry.ClientId != UnclaimedClientId
@@ -984,6 +986,61 @@ public class PlayerRoster : NetworkBehaviour
         entry.Team = team;
         entry.ColorIndex = colorIndex;
         Commit(rows => rows[index] = entry);
+    }
+
+    static void TeamCounts(List<PlayerRosterEntry> rows, out int mortals, out int ghosts)
+    {
+        mortals = ghosts = 0;
+        foreach (PlayerRosterEntry row in rows)
+        {
+            if (row.ClientId == UnclaimedClientId) continue;
+            if (row.Team == GameTeam.Mortal) mortals++;
+            else ghosts++;
+        }
+    }
+
+    void BalanceTeams(List<PlayerRosterEntry> rows)
+    {
+        TeamCounts(rows, out int mortals, out int ghosts);
+        if (Math.Abs(mortals - ghosts) <= 1) return;
+        GameTeam smaller = mortals < ghosts ? GameTeam.Mortal : GameTeam.Ghost;
+        int moves = Math.Abs(mortals - ghosts) / 2;
+        ulong colorsInUse = 0;
+        int capacity = Math.Min(ColorsFor(smaller).Length, MaxTeamColors);
+        foreach (PlayerRosterEntry row in rows)
+            if (row.ClientId != UnclaimedClientId && row.Team == smaller && row.ColorIndex < capacity)
+                colorsInUse |= 1UL << row.ColorIndex;
+
+        // Move the newest seats first and keep every other team's assignment.
+        for (int i = rows.Count - 1; i >= 0 && moves > 0; i--)
+        {
+            PlayerRosterEntry row = rows[i];
+            if (row.ClientId == UnclaimedClientId || row.Team == smaller) continue;
+            byte color = UnclaimedColorIndex;
+            if (UsesTeamColors)
+            {
+                for (byte index = 0; index < capacity; index++)
+                {
+                    if ((colorsInUse & (1UL << index)) != 0) continue;
+                    color = index;
+                    colorsInUse |= 1UL << index;
+                    break;
+                }
+                if (color == UnclaimedColorIndex) break;
+            }
+            row.Team = smaller;
+            row.ColorIndex = color;
+            rows[i] = row;
+            moves--;
+        }
+        // Players moved to the other realm must cast a fresh cabin vote.
+        for (int i = _cabinVotes.Count - 1; i >= 0; i--)
+        {
+            CabinBallot ballot = _cabinVotes[i];
+            PlayerRosterEntry? before = FindByClientId(ballot.Voter);
+            if (before.HasValue && rows.Exists(row => row.ClientId == ballot.Voter && row.Team != before.Value.Team))
+                _cabinVotes.RemoveAt(i);
+        }
     }
 
     // ------------------------------------------------------------------

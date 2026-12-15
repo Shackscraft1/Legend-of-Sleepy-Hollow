@@ -17,6 +17,15 @@ public class SessionStateMachine : NetworkBehaviour
 
     [SerializeField, Min(0.25f)]
     float countdownSeconds = 3f;
+    [SerializeField]
+    MazeCurseView _localView;
+
+    readonly PointScoring _scoring = new();
+    CornerVisual[] _cornerVisuals;
+
+    internal MazeCurseView LocalView => _localView;
+    internal event System.Action<SessionPhase> PhaseChanged;
+
 
     public SessionPhase CurrentPhase => _phase.Value;
     public int RequiredReadyPlayers => PlayerRoster.Local?.ClaimedPlayerCount() ?? 0;
@@ -25,6 +34,7 @@ public class SessionStateMachine : NetworkBehaviour
     public bool CanStart =>
         _phase.Value == SessionPhase.Lobby
         && HasHostAndClient
+        && CohortReady
         && PlayerRoster.Local != null
         && RequiredReadyPlayers > 0
         && CountReadyPlayers() >= RequiredReadyPlayers;
@@ -52,6 +62,22 @@ public class SessionStateMachine : NetworkBehaviour
     string _lastBlockedReason = "Waiting for ready players.";
     Coroutine _returnToOverworldCoroutine;
     public ulong WinnerClientId => _winnerClientId.Value;
+
+    bool CohortReady => OverworldSessionHandoff.Local is not { IsRoundReady: false };
+
+    void Awake()
+    {
+        _cornerVisuals = FindObjectsByType<CornerVisual>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+    }
+
+    internal void MarkLocalCorner(int cornerIndex)
+    {
+        foreach (CornerVisual corner in _cornerVisuals)
+        {
+            if (corner.Index == cornerIndex && corner.SetReached())
+                SoundManager.PlayCornerReached();
+        }
+    }
 
     public override void OnNetworkSpawn()
     {
@@ -82,6 +108,7 @@ public class SessionStateMachine : NetworkBehaviour
         }
 
         _phase.OnValueChanged -= HandlePhaseChanged;
+        ResetCornerVisuals();
 
         if (IsServer && NetworkManager != null)
             NetworkManager.OnConnectionEvent -= HandleConnectionEvent;
@@ -102,6 +129,7 @@ public class SessionStateMachine : NetworkBehaviour
         {
             if (
                 PlayerRoster.Local == null
+                || !CohortReady
                 || RequiredReadyPlayers <= 0
                 || CountReadyPlayers() < RequiredReadyPlayers
             )
@@ -136,15 +164,22 @@ public class SessionStateMachine : NetworkBehaviour
         RequestReadyRpc();
     }
 
-    public void RequestGameOver(ulong winnerClientId)
+    internal void RecordProgress(ulong clientId, int points)
     {
-        if (IsServer)
-        {
-            TryEndGame(winnerClientId, "local server control");
+        if (!IsServer || _phase.Value != SessionPhase.Playing)
             return;
-        }
 
-        RequestGameOverRpc(winnerClientId);
+        PlayerRosterEntry? player = PlayerRoster.Local?.FindByClientId(clientId);
+        if (!player.HasValue)
+            return;
+
+        _scoring.Record(player.Value.PlayerId, points);
+        if (points == PointScoring.FinishPoints)
+        {
+            _winnerClientId.Value = clientId;
+            ChangePhase(SessionPhase.GameOver, "all corners reached");
+            _scoring.AwardMatchPoints();
+        }
     }
 
     public void RequestReturnToLobby()
@@ -183,18 +218,6 @@ public class SessionStateMachine : NetworkBehaviour
             return;
 
         _readyClientIds.Add(clientId);
-    }
-
-    [Rpc(SendTo.Server)]
-    void RequestGameOverRpc(ulong winnerClientId, RpcParams rpcParams = default)
-    {
-        if (rpcParams.Receive.SenderClientId != winnerClientId)
-        {
-            Reject($"winner rejected from client {rpcParams.Receive.SenderClientId}");
-            return;
-        }
-
-        TryEndGame(winnerClientId, $"client request from {rpcParams.Receive.SenderClientId}");
     }
 
     [Rpc(SendTo.Server)]
@@ -242,6 +265,7 @@ public class SessionStateMachine : NetworkBehaviour
             return;
         }
 
+        _scoring.Reset();
         _countdownRemaining.Value = countdownSeconds;
         ChangePhase(SessionPhase.Countdown, reason);
     }
@@ -250,19 +274,6 @@ public class SessionStateMachine : NetworkBehaviour
         NetworkManager != null
         && NetworkManager.IsHost
         && NetworkManager.ConnectedClientsIds.Count >= 1;
-
-    void TryEndGame(ulong winnerClientId, string reason)
-    {
-        if (_phase.Value != SessionPhase.Playing)
-        {
-            Reject($"game over rejected from {reason}; phase is {_phase.Value}");
-            return;
-        }
-
-        _winnerClientId.Value = winnerClientId;
-        PointScoring.AwardMatchPoints(winnerClientId);
-        ChangePhase(SessionPhase.GameOver, reason);
-    }
 
     void TryReturnToLobby(string reason)
     {
@@ -305,6 +316,7 @@ public class SessionStateMachine : NetworkBehaviour
 
         if (
             PlayerRoster.Local != null
+            && CohortReady
             && RequiredReadyPlayers > 0
             && CountReadyPlayers() >= RequiredReadyPlayers
         )
@@ -362,11 +374,22 @@ public class SessionStateMachine : NetworkBehaviour
     void HandlePhaseChanged(SessionPhase previousPhase, SessionPhase currentPhase)
     {
         Debug.Log($"[SessionState] Observed phase change {previousPhase} -> {currentPhase}");
+        PhaseChanged?.Invoke(currentPhase);
+        if (currentPhase == SessionPhase.Lobby)
+            ResetCornerVisuals();
+
         if (currentPhase == SessionPhase.GameOver)
         {
             SoundManager.Instance?.StopBackgroundMusic();
             SoundManager.PlayWinner();
         }
+    }
+
+    void ResetCornerVisuals()
+    {
+        foreach (CornerVisual corner in _cornerVisuals)
+            if (corner != null)
+                corner.ResetReached();
     }
 
     int CountReadyPlayers()

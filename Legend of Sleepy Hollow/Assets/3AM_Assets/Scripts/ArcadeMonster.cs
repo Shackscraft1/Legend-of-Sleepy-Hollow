@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Unity.Netcode;
 
 public class ArcadeMonster : NetworkBehaviour
 {
+    internal static readonly HashSet<ArcadeMonster> SpawnedMonsters = new();
+
     [Header("Monster Properties")]
     [SerializeField] private float speed = 5f;
     private float detectionRange = 10f;
@@ -22,6 +25,7 @@ public class ArcadeMonster : NetworkBehaviour
     private ArcadePlayer targetPlayer;
 
     private float changeDirectionTimer = 3f;
+    private float nextChaseUpdate;
 
     private void Awake()
     {
@@ -34,6 +38,7 @@ public class ArcadeMonster : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        SpawnedMonsters.Add(this);
         if (!IsServer)
         {
             return;
@@ -46,6 +51,11 @@ public class ArcadeMonster : NetworkBehaviour
         monsterAgent.speed = speed;
 
         ChangeDirection();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        SpawnedMonsters.Remove(this);
     }
 
     private void Update()
@@ -69,7 +79,7 @@ public class ArcadeMonster : NetworkBehaviour
 
         monsterAgent.isStopped = false;
 
-        if (targetPlayer != null && !targetPlayer.IsSpawned)
+        if (targetPlayer != null && !targetPlayer.CanBeCaught)
         {
             targetPlayer = null;
 
@@ -93,18 +103,16 @@ public class ArcadeMonster : NetworkBehaviour
 
     private void FindNearestPlayer()
     {
-        ArcadePlayer[] players = FindObjectsByType<ArcadePlayer>(FindObjectsSortMode.None);
+        float closestDistance = detectionRange * detectionRange;
 
-        float closestDistance = detectionRange;
-
-        foreach (ArcadePlayer player in players)
+        foreach (ArcadePlayer player in ArcadePlayer.SpawnedPlayers)
         {
-            if (!player.IsSpawned)
+            if (!player.CanBeCaught)
             {
                 continue;
             }
 
-            float distance = Vector3.Distance(transform.position, player.transform.position);
+            float distance = (transform.position - player.transform.position).sqrMagnitude;
 
             if (distance < closestDistance && CanSeePlayer(player))
             {
@@ -140,6 +148,12 @@ public class ArcadeMonster : NetworkBehaviour
 
     private void ChasePlayer()
     {
+        if (Time.time < nextChaseUpdate)
+        {
+            return;
+        }
+        nextChaseUpdate = Time.time + 0.15f;
+
         if (NavMesh.SamplePosition(targetPlayer.transform.position, out NavMeshHit hit, 3f, monsterAgent.areaMask))
         {
             monsterAgent.SetDestination(hit.position);
@@ -178,22 +192,19 @@ public class ArcadeMonster : NetworkBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (!IsServer || !gameManager.GameStarted || gameManager.GameEnded)
+        if (!IsServer || !IsSpawned || !gameManager.GameStarted || gameManager.GameEnded)
         {
             return;
         }
 
         ArcadePlayer player = collision.gameObject.GetComponentInParent<ArcadePlayer>();
 
-        if (player != null && player.IsSpawned)
+        // Contact only counts after this monster has spotted and pursued the player.
+        if (player != null && player == targetPlayer && player.CanBeCaught)
         {
-            gameManager.playerDiedTMP.text = $"Monster Has Killed {player.name}!";
-
-            player.NetworkObject.Despawn(true);
-
+            gameManager.RespawnCaughtPlayer(player);
             targetPlayer = null;
-
-            gameManager.CheckAllPlayerStatus();
+            ChangeDirection();
         }
     }
 }

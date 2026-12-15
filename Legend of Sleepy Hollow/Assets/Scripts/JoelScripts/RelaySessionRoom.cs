@@ -17,6 +17,7 @@ internal sealed class RelaySessionRoom
     const string RouteKey = "route";
     const string PulseKey = "pulse";
     const string RecoveringKey = "recovering";
+    const string SplitResultKey = "splitResult";
     // Lobby is a rendezvous, not the four-player game. Leave space for members
     // whose previous native leg has not yet been cleaned up.
     const int RendezvousCapacity = 128;
@@ -33,6 +34,42 @@ internal sealed class RelaySessionRoom
         public string nextRoom;
         public bool departing;
         public bool ended;
+        public SplitRound split;
+    }
+
+    [Serializable]
+    internal sealed class SplitRound
+    {
+        public string leader;
+        public string relay;
+        public string[] members;
+    }
+
+    [Serializable]
+    internal struct RoundAward
+    {
+        public int player;
+        public int points;
+    }
+
+    [Serializable]
+    internal sealed class RoundResult
+    {
+        public int version;
+        public RoundAward[] awards;
+    }
+
+    internal static RoundResult SplitResult(Lobby lobby, string leader, int version)
+    {
+        foreach (LobbyPlayer player in lobby.Players)
+        {
+            if (Value(player, Identity) != leader) continue;
+            string json = Value(player, SplitResultKey);
+            if (string.IsNullOrEmpty(json)) return null;
+            RoundResult result = JsonUtility.FromJson<RoundResult>(json);
+            return result != null && result.version == version ? result : null;
+        }
+        return null;
     }
 
     internal string Id { get; }
@@ -170,6 +207,8 @@ internal sealed class RelaySessionRoom
     internal Task<bool> Publish(Lobby lobby, Route route) => Write(lobby, RouteKey, JsonUtility.ToJson(route));
     internal Task<bool> Renew(Lobby lobby) => Write(lobby, PulseKey, Guid.NewGuid().ToString("N"));
     internal Task<bool> Ready(Lobby lobby, string election) => Write(lobby, RecoveringKey, election);
+    internal Task<bool> RecordResult(Lobby lobby, RoundResult result) =>
+        Write(lobby, SplitResultKey, JsonUtility.ToJson(result));
     internal Task Heartbeat() => Service.SendHeartbeatPingAsync(Id);
 
     internal async Task Leave(bool close = false)

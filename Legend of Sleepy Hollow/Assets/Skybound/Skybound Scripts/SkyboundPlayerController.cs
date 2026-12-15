@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -7,7 +6,6 @@ using UnityEngine.InputSystem;
 public class SkyboundPlayerController : NetworkBehaviour
 {
     [SerializeField] CharacterController _characterController;
-    [SerializeField] InputActionReference _moveAction;
     [SerializeField] float _movementSpeed = 4f;
     [SerializeField] float _rotationSpeed = 10f;
     [SerializeField] float _bounceDamping = 2f;
@@ -23,6 +21,7 @@ public class SkyboundPlayerController : NetworkBehaviour
     Vector3 _bounceVelocity;
     Vector3 _lungeVelocity;
     Transform _cameraTransform;
+    SkyboundPlayerCameraController _cameraControls;
 
     [Header("Player Sounds")]
     [SerializeField] AudioClip jump;
@@ -48,15 +47,14 @@ public class SkyboundPlayerController : NetworkBehaviour
         _characterController.enabled = IsOwner;
         if (IsOwner)
         {
-            _moveAction.action.Enable();
+            _cameraControls = GetComponent<SkyboundPlayerCameraController>();
+            Camera mainCamera = Camera.main;
+            if (mainCamera != null) _cameraTransform = mainCamera.transform;
             Respawn();
         }
 
-        if (Camera.main != null)
-        {
-            _cameraTransform = Camera.main.transform;
-        }
-        StartCoroutine(CheckRosterAfterSpawn());
+        PlayerRoster.PlayerRosterUpdated += HandleRosterUpdated;
+        ApplyPlayerPrefab();
     }
 
     public override void OnNetworkDespawn()
@@ -64,10 +62,12 @@ public class SkyboundPlayerController : NetworkBehaviour
         StopAllCoroutines();
         _isRespawning = false;
 
-        if (IsOwner && _moveAction != null)
-        {
-            _moveAction.action.Disable();
-        }
+        PlayerRoster.PlayerRosterUpdated -= HandleRosterUpdated;
+    }
+
+    private void HandleRosterUpdated(object sender, PlayerRoster.PlayerRosterUpdatedArgs args)
+    {
+        ApplyPlayerPrefab();
     }
 
     void ApplyPlayerPrefab()
@@ -94,36 +94,10 @@ public class SkyboundPlayerController : NetworkBehaviour
 
     }
 
-    private System.Collections.IEnumerator CheckRosterAfterSpawn(){
-        while (PlayerRoster.Local == null){
-            yield return null;
-        }
-        var entry = PlayerRoster.Local.FindByClientId(OwnerClientId);
-        while(!entry.HasValue){
-            yield return new WaitForSeconds(0.5f);
-            if(PlayerRoster.Local == null){
-                continue;
-            }
-            entry = PlayerRoster.Local.FindByClientId(OwnerClientId);
-           
-        }
-         var player = entry.Value;
-            ApplyPlayerPrefab();
-
-            Debug.Log($"Team: {player.Team}");
-    }
 
     public void Respawn()
     {
-        if (!IsSpawned) return;
-
-        if (!IsOwner)
-        {
-            RespawnOwnerRpc();
-            return;
-        }
-
-        if (_isRespawning) return;
+        if (!IsSpawned || !IsOwner || _isRespawning) return;
 
         _isRespawning = true;
         StartCoroutine(RespawnWhenMapReady());
@@ -131,10 +105,9 @@ public class SkyboundPlayerController : NetworkBehaviour
 
     private IEnumerator RespawnWhenMapReady()
     {
-        // The player stays frozen (no gravity or input) until the map is ready
-        yield return new WaitUntil(() =>
-            SkyboundGamemanager.Instance != null &&
-            SkyboundGamemanager.Instance.IsMapReady);
+        // A respawn on the selected map needs no wait object or extra frame.
+        while (SkyboundGamemanager.Instance == null || !SkyboundGamemanager.Instance.IsMapReady)
+            yield return null;
 
         _verticalSpeed = 0f;
         _bounceVelocity = Vector3.zero;
@@ -151,15 +124,17 @@ public class SkyboundPlayerController : NetworkBehaviour
         _isRespawning = false;
     }
 
-    [Rpc(SendTo.Owner)]
-    private void RespawnOwnerRpc()
-    {
-        Respawn();
-    }
+    private bool CanDrive => SkyboundGamemanager.Instance != null &&
+        SkyboundGamemanager.Instance.IsGameStarted && !_cameraControls.GameplayInputBlocked;
 
     void Update()
     {
         if (!IsSpawned || !IsOwner || _isRespawning) return;
+        if (!CanDrive)
+        {
+            _jumpBufferTimer = 0f;
+            return;
+        }
 
         if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
         {
@@ -182,29 +157,11 @@ public class SkyboundPlayerController : NetworkBehaviour
     {
         _hasAirLunged = true;
 
-        Vector3 lungeDir = transform.forward;
-        if (Keyboard.current != null && _cameraTransform != null)
-        {
-            Vector3 input = Vector3.zero;
-            if (Keyboard.current.wKey.isPressed) input.z += 1f;
-            if (Keyboard.current.sKey.isPressed) input.z -= 1f;
-            if (Keyboard.current.dKey.isPressed) input.x += 1f;
-            if (Keyboard.current.aKey.isPressed) input.x -= 1f;
-
-            Vector3 inputDir = new Vector3(input.x, 0f, input.z).normalized;
-            if (inputDir.magnitude >= 0.1f)
-            {
-                Vector3 cameraForward = _cameraTransform.forward;
-                Vector3 cameraRight = _cameraTransform.right;
-                cameraForward.y = 0f;
-                cameraRight.y = 0f;
-                cameraForward.Normalize();
-                cameraRight.Normalize();
-
-                lungeDir = (cameraForward * inputDir.z + cameraRight * inputDir.x).normalized;
-                transform.rotation = Quaternion.LookRotation(lungeDir);
-            }
-        }
+        Vector3 lungeDir = ReadMoveDirection();
+        if (lungeDir == Vector3.zero)
+            lungeDir = transform.forward;
+        else
+            transform.rotation = Quaternion.LookRotation(lungeDir);
 
         _verticalSpeed = Mathf.Max(_verticalSpeed * 0.25f, _lungeVerticalBoost);
         _lungeVelocity = lungeDir * _lungeHorizontalSpeed;
@@ -215,8 +172,10 @@ public class SkyboundPlayerController : NetworkBehaviour
     {
         if (!IsSpawned || !IsOwner || _isRespawning) return;
 
-        if (SkyboundGamemanager.Instance != null && !SkyboundGamemanager.Instance.IsGameStarted.Value)
+        if (SkyboundGamemanager.Instance == null || !SkyboundGamemanager.Instance.IsGameStarted)
         {
+            isWalking = false;
+            isJumping = !_characterController.isGrounded;
             if (_characterController.isGrounded && _verticalSpeed < 0f)
             {
                 _verticalSpeed = -2f;
@@ -236,36 +195,16 @@ public class SkyboundPlayerController : NetworkBehaviour
             }
         }
 
-        Vector3 input = Vector3.zero;
-
-        if (Keyboard.current != null)
+        bool canDrive = CanDrive;
+        Vector3 moveDir = canDrive ? ReadMoveDirection() : Vector3.zero;
+        Vector3 motion = moveDir * _movementSpeed;
+        if (moveDir != Vector3.zero)
         {
-            if (Keyboard.current.wKey.isPressed) input.z += 1f;
-            if (Keyboard.current.sKey.isPressed) input.z -= 1f;
-            if (Keyboard.current.dKey.isPressed) input.x += 1f;
-            if (Keyboard.current.aKey.isPressed) input.x -= 1f;
-        }
-
-        Vector3 inputDir = new Vector3(input.x, 0f, input.z).normalized;
-        Vector3 motion = Vector3.zero;
-
-        if (inputDir.magnitude >= 0.1f && _cameraTransform != null)
-        {
-            Vector3 cameraForward = _cameraTransform.forward;
-            Vector3 cameraRight = _cameraTransform.right;
-
-            cameraForward.y = 0f;
-            cameraRight.y = 0f;
-            cameraForward.Normalize();
-            cameraRight.Normalize();
-
-            Vector3 moveDir = (cameraForward * inputDir.z + cameraRight * inputDir.x).normalized;
-            motion = moveDir * _movementSpeed;
             Quaternion targetRotation = Quaternion.LookRotation(moveDir);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, _rotationSpeed * Time.fixedDeltaTime);
         }
 
-        if (_characterController.isGrounded && _jumpBufferTimer > 0f)
+        if (canDrive && _characterController.isGrounded && _jumpBufferTimer > 0f)
         {
             _verticalSpeed = _jumpSpeed;
             _jumpBufferTimer = 0f;
@@ -278,13 +217,26 @@ public class SkyboundPlayerController : NetworkBehaviour
         _bounceVelocity = Vector3.Lerp(_bounceVelocity, Vector3.zero, _bounceDamping * Time.fixedDeltaTime);
         _lungeVelocity = Vector3.Lerp(_lungeVelocity, Vector3.zero, _lungeDamping * Time.fixedDeltaTime);
         Vector3 finalMotion = motion + _bounceVelocity + _lungeVelocity;
-        Vector3 horizontalMotion = new Vector3(motion.x, 0f, motion.z);
-
-        isWalking = horizontalMotion.sqrMagnitude > 0.001f;
+        isWalking = moveDir != Vector3.zero;
         isJumping = !_characterController.isGrounded;
         
 
         _characterController.Move(finalMotion * Time.fixedDeltaTime);
+    }
+
+    private Vector3 ReadMoveDirection()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard == null || _cameraTransform == null) return Vector3.zero;
+
+        int x = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
+        int z = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
+        if (x == 0 && z == 0) return Vector3.zero;
+
+        Vector3 forward = _cameraTransform.forward;
+        Vector3 right = _cameraTransform.right;
+        forward.y = right.y = 0f;
+        return (forward.normalized * z + right.normalized * x).normalized;
     }
 
     public void Bounce(float force, Vector3 direction, float verticalMultiplier = 1.2f, float horizontalMultiplier = 0f)

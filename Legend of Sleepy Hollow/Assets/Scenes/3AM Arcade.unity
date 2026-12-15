@@ -509,7 +509,7 @@ GameObject:
   - component: {fileID: 550247963}
   - component: {fileID: 550247962}
   m_Layer: 5
-  m_Name: PlayerDeath
+  m_Name: CaughtNotice
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -532,7 +532,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 200, y: 50}
+  m_SizeDelta: {x: 900, y: 180}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &550247962
 MonoBehaviour:
@@ -554,7 +554,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: PLAYER HAS DIED
+  m_text: "CAUGHT!\nBack at the starting area"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ec81826fc97b64b089c0b4ef94c179df, type: 2}
   m_sharedMaterial: {fileID: 3814794761507426829, guid: ec81826fc97b64b089c0b4ef94c179df, type: 2}
@@ -581,8 +581,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 250
-  m_fontSizeBase: 250
+  m_fontSize: 55
+  m_fontSizeBase: 55
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -981,7 +981,7 @@ MonoBehaviour:
   spectateCamera: {fileID: 870115157}
   gameWonTMP: {fileID: 410430368}
   gameLoseTMP: {fileID: 1722282834}
-  playerDiedTMP: {fileID: 550247962}
+  caughtNotice: {fileID: 550247962}
   requiredPlayers: 1
   mortalPrefab: {fileID: 8469185545193916026, guid: 155fa97fa51e340ce9487f7b68e1fee6, type: 3}
   ghostPrefab: {fileID: 8469185545193916026, guid: 074523f2de958433b8c7708f32dd9bc8, type: 3}
@@ -2341,7 +2341,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 200, y: 50}
+  m_SizeDelta: {x: 900, y: 200}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1722282834
 MonoBehaviour:
@@ -2363,7 +2363,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: LOSERS
+  m_text: "TIME'S UP\nNot all machines were fixed"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ec81826fc97b64b089c0b4ef94c179df, type: 2}
   m_sharedMaterial: {fileID: 3814794761507426829, guid: ec81826fc97b64b089c0b4ef94c179df, type: 2}
@@ -2390,8 +2390,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 250
-  m_fontSizeBase: 250
+  m_fontSize: 60
+  m_fontSizeBase: 60
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
