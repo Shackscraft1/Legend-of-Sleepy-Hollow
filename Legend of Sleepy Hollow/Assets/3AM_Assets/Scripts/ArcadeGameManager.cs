@@ -350,9 +350,19 @@ public class ArcadeGameManager : NetworkBehaviour
         foreach (ArcadeMachine machine in Machines)
             machine.AddRepairShares(repairShares);
 
+        // Solo has a fixed objective. In a contest, compare surviving repair
+        // work (including partial machines) with the best player's contribution.
+        float target = totalMachines.Value;
+        if (spawnedPlayers.Count > 1)
+        {
+            target = 0f;
+            foreach (var contribution in repairShares)
+                target = Mathf.Max(target, contribution.Value);
+        }
+
         foreach (var contribution in repairShares)
         {
-            int points = Mathf.Clamp(Mathf.RoundToInt(100f * contribution.Value / totalMachines.Value), 0, 100);
+            int points = PlayerRoster.ProgressPoints(contribution.Value, target);
             if (points > 0)
             {
                 PlayerRoster.AddPoints(contribution.Key, points);

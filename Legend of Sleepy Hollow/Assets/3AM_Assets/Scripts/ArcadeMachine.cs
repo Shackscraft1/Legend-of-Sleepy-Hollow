@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using Unity.Netcode;
 
 public class ArcadeMachine : NetworkBehaviour
@@ -91,9 +92,8 @@ public class ArcadeMachine : NetworkBehaviour
 
         if (spawnTimer <= 0f)
         {
-            SpawnMonster();
-
-            spawnTimer = 30f;
+            // Keep the scene's opening waves, but don't lose an entire wave to a full room.
+            spawnTimer = SpawnMonster() ? 30f : Random.Range(1f, 3f);
         }
     }
 
@@ -106,13 +106,19 @@ public class ArcadeMachine : NetworkBehaviour
         if (activeMonster != null && activeMonster.IsSpawned) return false;
         if (ArcadeMonster.SpawnedMonsters.Count >= ArcadeMonster.PopulationLimit) return false;
 
+        Vector3 floor = monsterSpawnPoint.position;
+        floor.y = transform.position.y;
+        NavMeshAgent agent = monster.GetComponent<NavMeshAgent>();
+        if (!NavMesh.SamplePosition(floor, out NavMeshHit hit, 1.5f, agent.areaMask)) return false;
+        Vector3 spawnPosition = hit.position + Vector3.up * agent.baseOffset;
+
         foreach (ArcadePlayer player in ArcadePlayer.SpawnedPlayers)
         {
-            if ((player.transform.position - monsterSpawnPoint.position).sqrMagnitude < SpawnClearance * SpawnClearance)
+            if ((player.transform.position - spawnPosition).sqrMagnitude < SpawnClearance * SpawnClearance)
                 return false;
         }
 
-        activeMonster = Instantiate(monster, monsterSpawnPoint.position, monsterSpawnPoint.rotation).GetComponent<NetworkObject>();
+        activeMonster = Instantiate(monster, spawnPosition, monsterSpawnPoint.rotation).GetComponent<NetworkObject>();
         activeMonster.Spawn(destroyWithScene: true);
 
         return true;

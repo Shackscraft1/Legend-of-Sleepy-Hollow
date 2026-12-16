@@ -1,11 +1,16 @@
 using System.Collections;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class SkyboundPlayerController : NetworkBehaviour
 {
     [SerializeField] CharacterController _characterController;
+    [SerializeField] Transform _presentation;
+    NetworkTransform _networkTransform;
+    Vector3 _previousPosition;
+    Quaternion _previousRotation;
     [SerializeField] float _movementSpeed = 4f;
     [SerializeField] float _rotationSpeed = 10f;
     [SerializeField] float _bounceDamping = 2f;
@@ -30,17 +35,16 @@ public class SkyboundPlayerController : NetworkBehaviour
     [Header("Player Characters")]
     [SerializeField] private GameObject mortalPrefab;
     [SerializeField] private GameObject ghostPrefab;
- 
 
-    private bool isWalking;
-    private bool isJumping;
-   
+    internal enum Motion : byte { Idle, Walk, Jump, Lunge }
+    readonly NetworkVariable<Motion> _motion = new(Motion.Idle,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    internal Motion CurrentMotion => _motion.Value;
 
     private void Awake()
     {
         mortalPrefab.SetActive(true);
         ghostPrefab.SetActive(false);
-
     }
 
     public override void OnNetworkSpawn()
@@ -49,14 +53,20 @@ public class SkyboundPlayerController : NetworkBehaviour
         _characterController.enabled = IsOwner;
         if (IsOwner)
         {
+            _networkTransform = GetComponent<NetworkTransform>();
             _cameraControls = GetComponent<SkyboundPlayerCameraController>();
             Camera mainCamera = Camera.main;
             if (mainCamera != null) _cameraTransform = mainCamera.transform;
-            Respawn();
         }
 
         PlayerRoster.PlayerRosterUpdated += HandleRosterUpdated;
         ApplyPlayerPrefab();
+    }
+
+    protected override void OnNetworkPostSpawn()
+    {
+        // The owner-authoritative NetworkTransform spawns after this component.
+        if (IsOwner) Respawn();
     }
 
     public override void OnNetworkDespawn()
@@ -116,11 +126,16 @@ public class SkyboundPlayerController : NetworkBehaviour
         _lungeVelocity = Vector3.zero;
         _jumpBufferTimer = 0f;
         _hasAirLunged = false;
+        _motion.Value = Motion.Idle;
 
         var manager = SkyboundGamemanager.Instance;
         Vector3 spawn = _checkpointReached ? manager.ActiveCourse.CheckpointSpawn : manager.GetRandomSpawnPosition();
         _characterController.enabled = false;
-        transform.position = spawn;
+        _previousPosition = spawn;
+        _previousRotation = transform.rotation;
+        _networkTransform.Teleport(spawn, _previousRotation, transform.localScale);
+        _presentation.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        _cameraControls.ResetFollow();
         _characterController.enabled = true;
 
         _isRespawning = false;
@@ -132,6 +147,14 @@ public class SkyboundPlayerController : NetworkBehaviour
     void Update()
     {
         if (!IsSpawned || !IsOwner || _isRespawning) return;
+
+        // Keep contacts and scoring on the fixed clock. Only the local rig and camera
+        // interpolate here; remote rigs already follow NGO's interpolated transform.
+        float t = (float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.fixedDeltaTime);
+        _presentation.SetPositionAndRotation(
+            Vector3.Lerp(_previousPosition, transform.position, t),
+            Quaternion.Slerp(_previousRotation, transform.rotation, t));
+
         if (!CanDrive)
         {
             _jumpBufferTimer = 0f;
@@ -173,11 +196,10 @@ public class SkyboundPlayerController : NetworkBehaviour
     void FixedUpdate()
     {
         if (!IsSpawned || !IsOwner || _isRespawning) return;
+        transform.GetPositionAndRotation(out _previousPosition, out _previousRotation);
 
         if (SkyboundGamemanager.Instance == null || !SkyboundGamemanager.Instance.IsGameStarted)
         {
-            isWalking = false;
-            isJumping = !_characterController.isGrounded;
             if (_characterController.isGrounded && _verticalSpeed < 0f)
             {
                 _verticalSpeed = -2f;
@@ -185,6 +207,7 @@ public class SkyboundPlayerController : NetworkBehaviour
             }
             _verticalSpeed += Physics.gravity.y * Time.fixedDeltaTime;
             _characterController.Move(Vector3.up * _verticalSpeed * Time.fixedDeltaTime);
+            _motion.Value = _characterController.isGrounded ? Motion.Idle : Motion.Jump;
             return;
         }
 
@@ -219,11 +242,17 @@ public class SkyboundPlayerController : NetworkBehaviour
         _bounceVelocity = Vector3.Lerp(_bounceVelocity, Vector3.zero, _bounceDamping * Time.fixedDeltaTime);
         _lungeVelocity = Vector3.Lerp(_lungeVelocity, Vector3.zero, _lungeDamping * Time.fixedDeltaTime);
         Vector3 finalMotion = motion + _bounceVelocity + _lungeVelocity;
-        isWalking = moveDir != Vector3.zero;
-        isJumping = !_characterController.isGrounded;
-        
-
         _characterController.Move(finalMotion * Time.fixedDeltaTime);
+        if (_characterController.isGrounded)
+        {
+            _hasAirLunged = false;
+            Vector3 velocity = _characterController.velocity;
+            velocity.y = 0f;
+            _motion.Value = moveDir != Vector3.zero && velocity.sqrMagnitude > 0.04f ? Motion.Walk : Motion.Idle;
+        }
+        else
+            _motion.Value = _hasAirLunged ? Motion.Lunge : Motion.Jump;
+
         SkyboundCourse course = SkyboundGamemanager.Instance.ActiveCourse;
         if (transform.position.y < course.FallHeight)
             Respawn();
@@ -252,19 +281,4 @@ public class SkyboundPlayerController : NetworkBehaviour
         _verticalSpeed = dir.y * force * verticalMultiplier;
         _bounceVelocity = new Vector3(dir.x, 0f, dir.z) * (force * horizontalMultiplier);
     }
-    //animation stuff
-    public bool IsWalking()
-    {
-        
-        return isWalking;
-    }
-    public bool IsJumping() { 
-        
-        return isJumping;
-    
-    }
-    public bool IsLunging() {
-        return _hasAirLunged;
-    }
-
 }

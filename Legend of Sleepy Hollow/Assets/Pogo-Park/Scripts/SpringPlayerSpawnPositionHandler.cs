@@ -16,7 +16,6 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
     readonly Dictionary<ulong, SpringPlayerPosition> _clientSlots = new();
     readonly Dictionary<int, (int order, Vector3 position)> _checkpoints = new(SpawnPointCount);
     readonly Dictionary<ulong, (int order, Vector3 position)> _directCheckpoints = new(SpawnPointCount);
-    Vector3? _courseStart;
     bool _spawnLocked;
     int _nextSlotIndex = 1;
     bool _isSubscribed;
@@ -96,7 +95,7 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
         }
 
         float centeredOffset = rank - (activeSlots.Count - 1) * 0.5f;
-        Vector3 origin = _courseStart ?? (_spawnPoint != null ? _spawnPoint.position : Vector3.zero);
+        Vector3 origin = _spawnPoint != null ? _spawnPoint.position : Vector3.zero;
         return origin + Vector3.right * (centeredOffset * _spacing);
     }
 
@@ -153,10 +152,9 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
             RecenterSpawnedPlayers();
     }
 
-    internal void SelectStart(Vector3? start)
+    internal void ResetRound()
     {
         _spawnLocked = false;
-        _courseStart = start;
         _checkpoints.Clear();
         _directCheckpoints.Clear();
     }

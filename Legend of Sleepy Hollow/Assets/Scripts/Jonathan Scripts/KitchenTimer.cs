@@ -144,35 +144,22 @@ public class KitchenTimer : NetworkBehaviour
         roundEnded.Value = true;
         roundActive.Value = false;
         var ranked = new List<KeyValuePair<int, int>>(scores);
-        ranked.Sort((left, right) => right.Value.CompareTo(left.Value));
+        ranked.Sort((left, right) => left.Value == right.Value
+            ? left.Key.CompareTo(right.Key) : right.Value.CompareTo(left.Value));
 
-        // As before, the server draws randomly for ties; now each tied group gets unique places.
-        bool usedTieBreaker = false;
-        for (int start = 0; start < ranked.Count;)
+        int best = ranked.Count > 0 ? ranked[0].Value : 0;
+        var result = new StringBuilder("Results");
+        int place = 1;
+        for (int i = 0; i < ranked.Count; i++)
         {
-            int end = start + 1;
-            while (end < ranked.Count && ranked[end].Value == ranked[start].Value)
-                end++;
-
-            for (int i = end - 1; i > start; i--)
-            {
-                int draw = Random.Range(start, i + 1);
-                (ranked[i], ranked[draw]) = (ranked[draw], ranked[i]);
-                usedTieBreaker = true;
-            }
-            start = end;
-        }
-
-        var result = new StringBuilder(usedTieBreaker ? "Results (ties drawn by lot)" : "Results");
-        for (int place = 0; place < ranked.Count && place < 4; place++)
-        {
-            var player = ranked[place];
-            int points = 100 - 25 * place;
-            PlayerRoster.AddPoints(player.Key, points);
+            var player = ranked[i];
+            if (i > 0 && player.Value != ranked[i - 1].Value) place = i + 1;
+            int points = PlayerRoster.ProgressPoints(player.Value, best);
+            if (points > 0) PlayerRoster.AddPoints(player.Key, points);
 
             var entry = PlayerRoster.Local?.FindByPlayerId(player.Key);
             string username = entry?.Username ?? $"Player {player.Key}";
-            result.Append($"\n{place + 1}. {username}: {player.Value} fires (+{points} pts)");
+            result.Append($"\n{place}. {username}: {player.Value} fires (+{points} pts)");
         }
         ShowResultsRpc(result.ToString());
     }

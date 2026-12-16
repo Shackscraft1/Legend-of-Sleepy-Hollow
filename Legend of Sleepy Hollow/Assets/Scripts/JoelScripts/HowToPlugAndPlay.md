@@ -16,7 +16,7 @@ If the Relay host leaves or drops unexpectedly, the oldest eligible guest takes 
 
 In the overworld, each player enters a cabin and casts a vote. Ties are picked randomly from the cabins with the most votes. Once everyone is ready, a three-second countdown starts before travel. Play ends when every cabin is completed.
 
-Pogo Park's host picks the inversion course or the straightaway. Both boards have a dedicated finish and checkpoints: falls and saw hits recover at your latest checkpoint. 3AM Arcade lasts three minutes; a spotted player caught by a ghost gains a ten-second shield and stays in place.
+Pogo Park uses the main inversion course with two checkpoints. Gravity-reset spikes release you from the ceiling; falls and saw hits return you to your latest checkpoint. 3AM Arcade lasts three minutes; a spotted player caught by a ghost gains a ten-second shield and stays in place.
 
 ### Already have your own Unity Netcode connection?
 
@@ -78,7 +78,9 @@ PlayerRoster.AddPoints(playerId, 10);
 `playerId` is the `PlayerId` from their roster data.
 Report each award once, not once on every computer.
 
-Minigames award 0–100 points based on progress, with 100 for completion. Kitchen Fighters awards 100, 75, 50, and 25 by placement instead. At round start the overworld balances Mortals and Ghosts as closely as possible; in an uneven party, the smaller team receives double the points it earned when the round ends. Award the raw score in the minigame—the handoff applies that bonus once.
+Each player earns **0–100 raw points per round**. A race finisher earns 100; a DNF earns the rounded percentage reached, capped at 99. Maze awards 25 per corner. Kitchen Fighters and multiplayer 3AM Arcade compare fires extinguished or repair work with the best performance in that group: 8 out of 10 earns 80, ties earn equal points, and no work earns zero. Solo Arcade measures progress against all machines.
+
+Pass whole points, not fractions, to `AddPoints`. The overworld balances Mortals and Ghosts before voting. If the party is odd, the smaller team's contributions count twice toward **team totals only**. The handoff applies this bonus once, after combining the groups. Do not multiply personal scores.
 
 A computer that has just joined can score a second or two later than the rest.
 If the Console says `not on roster yet`, wait a moment and try that award again.

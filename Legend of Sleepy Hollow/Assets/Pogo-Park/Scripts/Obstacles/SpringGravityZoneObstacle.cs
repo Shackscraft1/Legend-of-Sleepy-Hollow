@@ -34,9 +34,13 @@ public class SpringGravityZoneObstacle : MonoBehaviour
 
         SpringPlayerMovementInput player = other.GetComponentInParent<SpringPlayerMovementInput>();
 
-        if (player == null || !player.IsSpawned || player.HasFinished)
+        if (player == null || !player.IsSpawned || player.HasFinished || player.IsGravityInverted == _invertGravity)
             return;
 
         player.SetGravityInverted(_invertGravity);
+        // Release an inverted jumper immediately, without cancelling normal jumps in the zone.
+        Vector3 velocity = player.Body.linearVelocity;
+        if (!_invertGravity && velocity.y > 0f)
+            player.Body.linearVelocity = new Vector3(velocity.x, 0f, velocity.z);
     }
 }

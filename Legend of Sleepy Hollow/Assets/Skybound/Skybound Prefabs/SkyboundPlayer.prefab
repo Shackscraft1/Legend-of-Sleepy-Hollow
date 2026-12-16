@@ -163,7 +163,7 @@ MonoBehaviour:
   m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
-    TrackingTarget: {fileID: 413932262015293132}
+    TrackingTarget: {fileID: 850101}
     LookAtTarget: {fileID: 0}
     CustomLookAtTarget: 0
   Lens:
@@ -368,9 +368,31 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 850101}
+  m_Father: {fileID: 9217603623668555893}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &850100
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 850101}
+  m_Layer: 0
+  m_Name: Character Presentation
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &850101
+Transform:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 850100}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children:
   - {fileID: 6580143188659815477}
   - {fileID: 772284243591733916}
-  m_Father: {fileID: 9217603623668555893}
+  m_Father: {fileID: 413932262015293132}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &591092796904276144
 MeshFilter:
@@ -491,7 +513,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkyboundPlayerController
   ShowTopMostFoldoutHeaderGroup: 1
   _characterController: {fileID: 8355044526183421311}
-  _moveAction: {fileID: 11400000, guid: 94e90365ca67aab828febf939aa3e991, type: 2}
+  _presentation: {fileID: 850101}
   _movementSpeed: 4
   _rotationSpeed: 10
   _bounceDamping: 2
@@ -613,7 +635,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 413932262015293132}
+    m_TransformParent: {fileID: 850101}
     m_Modifications:
     - target: {fileID: 570670362499986002, guid: 678b6039dae4e1b488e6f56b66611917, type: 3}
       propertyPath: m_Name
@@ -712,7 +734,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 413932262015293132}
+    m_TransformParent: {fileID: 850101}
     m_Modifications:
     - target: {fileID: 163848977781438943, guid: 651ecdf813bda844981ea56436595606, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x

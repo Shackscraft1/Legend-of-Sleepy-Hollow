@@ -33,13 +33,14 @@ public class SkyboundPlayerCameraController : NetworkBehaviour
         }
 
         if (cam != null)
-        {
-            cam.Follow = transform;
-            cam.LookAt = transform;
             cam.TryGetComponent(out lookInput);
-        }
         localControls = true;
         SetCursorLocked(true);
+    }
+
+    internal void ResetFollow()
+    {
+        if (cam != null) cam.PreviousStateIsValid = false;
     }
 
     public override void OnNetworkDespawn()

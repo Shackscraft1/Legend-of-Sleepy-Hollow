@@ -81,7 +81,7 @@ public class ScoreboardRow : MonoBehaviour, IPointerEnterHandler, IPointerMoveHa
         label.fontSize = 21f;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
-        label.text = "Alone against two: points earned this round were doubled.";
+        label.text = "Smaller team: your last round counted twice for the team.";
     }
 
     public void SetPlayerColor(PlayerRoster roster, GameTeam team, byte colorIndex)

@@ -168,7 +168,7 @@ public class RacingGameManager : NetworkBehaviour
         foreach (var entry in racers)
         {
             if (entry.Value.Score == PlaneController.Racing)
-                SetResult(entry.Key, entry.Value, Mathf.Min(99, Mathf.FloorToInt(entry.Value.BestProgress * 100f)));
+                SetResult(entry.Key, entry.Value, PlayerRoster.DnfPoints(entry.Value.BestProgress));
             if (entry.Value.Score < 100) didNotFinish++;
         }
         nonFinishers.Value = didNotFinish;

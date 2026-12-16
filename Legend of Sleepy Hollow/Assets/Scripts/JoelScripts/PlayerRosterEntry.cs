@@ -20,6 +20,11 @@ public struct PlayerRosterEntry : INetworkSerializable
     internal void AddPoints(int points)
     {
         Points += points;
+        AddTeamPoints(points);
+    }
+
+    internal void AddTeamPoints(int points)
+    {
         if (Team == GameTeam.Mortal) MortalPoints += points;
         else GhostPoints += points;
     }

@@ -36,25 +36,12 @@ public sealed partial class OverworldSessionHandoff
     bool CanJoinSplitLeg(Guid identity) => !HasSplit ||
         _playerIdentities.ContainsKey(identity) && IsSecondSeat(identity) == _secondLeg;
 
-    async Task<RelaySessionRoom.SplitRound> RequestSplit(NetworkManager owner, TravelState state)
+    static int SecondGroup(List<PlayerRosterEntry> guests, int teamDifference, out int secondSize)
     {
         // Keep the original host in group one. Pick the least lopsided pairing,
         // preserving roster order to break a tie. At most seven bits to try.
-        PlayerRosterEntry[] roster = PlayerRoster.Local.Snapshot();
-        var guests = new List<PlayerRosterEntry>(PlayerRoster.MaxPlayers - 1);
-        int teamDifference = 0;
-        foreach (PlayerRosterEntry row in roster)
-        {
-            if (!owner.ConnectedClients.ContainsKey(row.ClientId)) continue;
-            if (!_connectionIdentities.ContainsKey(row.ClientId))
-                throw new InvalidOperationException("A party seat is not ready. Wait for every player to join.");
-            teamDifference += row.Team == GameTeam.Mortal ? 1 : -1;
-            if (row.ClientId != owner.LocalClientId) guests.Add(row);
-        }
         int total = guests.Count + 1;
-        if (total != owner.ConnectedClientsIds.Count || total <= PlayerRoster.MaxMinigamePlayers)
-            throw new InvalidOperationException("The party changed while preparing the two groups. Vote again.");
-        int secondSize = total == 5 ? 2 : total - PlayerRoster.MaxMinigamePlayers;
+        secondSize = total == 5 ? 2 : total - PlayerRoster.MaxMinigamePlayers;
         int bestMask = 0, bestImbalance = int.MaxValue;
         for (int mask = 1; mask < 1 << guests.Count; mask++)
         {
@@ -71,6 +58,26 @@ public sealed partial class OverworldSessionHandoff
             bestMask = mask;
             bestImbalance = imbalance;
         }
+        return bestMask;
+    }
+
+    async Task<RelaySessionRoom.SplitRound> RequestSplit(NetworkManager owner, TravelState state)
+    {
+        PlayerRosterEntry[] roster = PlayerRoster.Local.Snapshot();
+        var guests = new List<PlayerRosterEntry>(PlayerRoster.MaxPlayers - 1);
+        int teamDifference = 0;
+        foreach (PlayerRosterEntry row in roster)
+        {
+            if (!owner.ConnectedClients.ContainsKey(row.ClientId)) continue;
+            if (!_connectionIdentities.ContainsKey(row.ClientId))
+                throw new InvalidOperationException("A party seat is not ready. Wait for every player to join.");
+            teamDifference += row.Team == GameTeam.Mortal ? 1 : -1;
+            if (row.ClientId != owner.LocalClientId) guests.Add(row);
+        }
+        int total = guests.Count + 1;
+        if (total != owner.ConnectedClientsIds.Count || total <= PlayerRoster.MaxMinigamePlayers)
+            throw new InvalidOperationException("The party changed while preparing the two groups. Vote again.");
+        int bestMask = SecondGroup(guests, teamDifference, out int secondSize);
         var members = new string[secondSize];
         int index = 0;
         for (int i = 0; i < guests.Count; i++)

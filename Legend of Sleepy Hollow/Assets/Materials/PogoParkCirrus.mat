@@ -18,13 +18,11 @@ Material:
   disabledShaderPasses: []
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _Panorama:
+        m_Texture: {fileID: 2800000, guid: 835bf1c84e6e4547a7c00f36e4101008, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
-    m_Colors:
-    - _Zenith: {r: 0.19, g: 0.40, b: 0.66, a: 1}
-    - _Horizon: {r: 0.73, g: 0.88, b: 0.84, a: 1}
-    - _Below: {r: 0.49, g: 0.42, b: 0.68, a: 1}
-    - _Cloud: {r: 0.91, g: 0.96, b: 1, a: 1}
-    - _Light: {r: 1, g: 0.89, b: 0.68, a: 1}
-    - _LightDirection: {r: 0.41, g: 0.29, b: 0.86, a: 0}
+    m_Colors: []

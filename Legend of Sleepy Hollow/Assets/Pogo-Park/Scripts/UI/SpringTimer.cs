@@ -13,9 +13,6 @@ public class SpringTimer : NetworkBehaviour
     [SerializeField] TMP_Text timerText;
     [SerializeField] bool _debugLogs;
     [SerializeField] SpringCourseLayout _courseLayout;
-    [SerializeField] CourseSelection _courseSelection;
-    enum CourseSelection { Random, Inversion, Straightaway }
-    readonly NetworkVariable<bool> _straightaway = new();
 
     const byte Waiting = 0;
     const byte Countdown = 1;
@@ -63,17 +60,10 @@ public class SpringTimer : NetworkBehaviour
         _state.OnValueChanged += HandleStateChanged;
 
         if (IsServer)
-        {
             _state.Value = Waiting;
-            _straightaway.Value = _courseSelection == CourseSelection.Straightaway ||
-                _courseSelection == CourseSelection.Random && UnityEngine.Random.value >= 0.5f;
-        }
-        _straightaway.OnValueChanged += ChangeCourse;
-        ChangeCourse(false, _straightaway.Value);
+        _courseLayout?.ResetRound();
         UpdateTimerText();
     }
-
-    void ChangeCourse(bool previous, bool selected) => _courseLayout?.Select(selected);
 
     void StartRound()
     {
@@ -106,7 +96,6 @@ public class SpringTimer : NetworkBehaviour
     {
         _remainingTime.OnValueChanged -= HandleRemainingTimeChanged;
         _state.OnValueChanged -= HandleStateChanged;
-        _straightaway.OnValueChanged -= ChangeCourse;
         RoundResults = null;
     }
 

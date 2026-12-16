@@ -1,9 +1,6 @@
 using UnityEngine;
 
-// Temporary script that will eventually trigger points when touched (only glows for now)
-// WIll now be updated to assign players points based on how long it took them to get to the goal (100 points)
-// If they didn't get to the goal then just give them points based on how much progress they have when the
-// timer reached 0. Example: 34% progress then 34 points.
+// The finish flag reflects how many players have crossed.
 [RequireComponent(typeof(Renderer))]
 public class PointsEventScript : MonoBehaviour
 {
@@ -55,12 +52,6 @@ public class PointsEventScript : MonoBehaviour
         SetGlow(targetColor);
     }
 
-    public int CalculatePoints(float progress)
-    {
-        return Mathf.Clamp(Mathf.RoundToInt(progress), 0, 100);
-    }
-
-    // Sets the cubee's glow
     void SetGlow(Color glowColor)
     {
         if (hasCurrentGlowColor && currentGlowColor == glowColor)

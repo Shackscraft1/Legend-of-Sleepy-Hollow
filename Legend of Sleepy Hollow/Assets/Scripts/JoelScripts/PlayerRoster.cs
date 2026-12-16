@@ -435,6 +435,13 @@ public class PlayerRoster : NetworkBehaviour
     // Snapshot for UI and minigame code.
     public PlayerRosterEntry[] Snapshot() => _roster.Value.Rows.ToArray();
 
+    // Only convert measured work here. AddPoints already takes whole points.
+    internal static int ProgressPoints(float earned, float target) =>
+        target > 0f ? Mathf.RoundToInt(100f * Mathf.Clamp01(earned / target)) : 0;
+
+    internal static int DnfPoints(float normalizedProgress) =>
+        Math.Min(99, ProgressPoints(normalizedProgress, 1f));
+
     // Work on the travel snapshot. Recovery of an interrupted leg must not
     // change its baseline or apply that round's return bonus a second time.
     internal static void PrepareRoundSnapshot(PlayerRosterEntry[] players, bool returning)
@@ -444,9 +451,10 @@ public class PlayerRoster : NetworkBehaviour
             for (int i = 0; i < players.Length; i++)
             {
                 PlayerRosterEntry row = players[i];
-                if (!row.UnderdogBonus) continue;
-                int gain = row.Points - row.RoundStartPoints;
-                if (gain > 0) row.AddPoints(gain);
+                // Keep the player's raw result intact. Only the team receives
+                // the extra copy, after both groups' results have been merged.
+                int gain = Math.Clamp(row.Points - row.RoundStartPoints, 0, 100);
+                if (row.UnderdogBonus) row.AddTeamPoints(gain);
                 row.RoundStartPoints = row.Points;
                 players[i] = row;
             }
@@ -464,7 +472,7 @@ public class PlayerRoster : NetworkBehaviour
         {
             PlayerRosterEntry row = players[i];
             row.RoundStartPoints = row.Points;
-            row.UnderdogBonus = row.ClientId != UnclaimedClientId && mortals > 0 && ghosts > 0
+            row.UnderdogBonus = row.ClientId != UnclaimedClientId && Math.Abs(mortals - ghosts) == 1
                 && (row.Team == GameTeam.Mortal ? mortals < ghosts : ghosts < mortals);
             players[i] = row;
         }
@@ -835,8 +843,7 @@ public class PlayerRoster : NetworkBehaviour
     /// <summary>Add points to one player by their stable player id.</summary>
     public static void AddPoints(int playerId, int points)
     {
-        // The Kitchen result is broadcast to all peers, while Maze and Pogo
-        // award directly on the server. Only award explicit-player points once.
+        // Only the server awards a result for an explicit player.
         if (Local != null && !Local.IsServer)
             return;
         SubmitLocalResult(playerId, points, GameTeam.Mortal, 0);

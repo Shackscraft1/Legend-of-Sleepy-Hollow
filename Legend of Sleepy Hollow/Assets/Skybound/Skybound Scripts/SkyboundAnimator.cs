@@ -2,26 +2,30 @@ using UnityEngine;
 
 public class SkyboundAnimator : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-
-    private const string IS_WALKING = "IsWalking";
-    private const string IS_JUMPING = "IsJumping";
-    private const string IS_LUNDGE = "IsLundge";
-     private Animator _animator;
+    static readonly int Walking = Animator.StringToHash("IsWalking");
+    static readonly int Jumping = Animator.StringToHash("IsJumping");
+    static readonly int Lunging = Animator.StringToHash("IsLundge");
+    Animator _animator;
+    SkyboundPlayerController.Motion _last;
     [SerializeField] private SkyboundPlayerController player;
     private void Awake()
     {
         _animator = GetComponent<Animator>();
     }
 
-    // Update is called once per frame
+    void OnEnable() => Apply(player.CurrentMotion);
+
     void Update()
     {
-        _animator.SetBool(IS_WALKING, player.IsWalking());
-        _animator.SetBool(IS_JUMPING, player.IsJumping());
-        _animator.SetBool(IS_LUNDGE, player.IsLunging());
-        
+        if (player.CurrentMotion != _last)
+            Apply(player.CurrentMotion);
     }
 
-    
+    void Apply(SkyboundPlayerController.Motion motion)
+    {
+        _last = motion;
+        _animator.SetBool(Walking, motion == SkyboundPlayerController.Motion.Walk);
+        _animator.SetBool(Jumping, motion == SkyboundPlayerController.Motion.Jump);
+        _animator.SetBool(Lunging, motion == SkyboundPlayerController.Motion.Lunge);
+    }
 }

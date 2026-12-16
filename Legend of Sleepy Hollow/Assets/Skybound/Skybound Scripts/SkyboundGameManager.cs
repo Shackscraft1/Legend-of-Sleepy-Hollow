@@ -17,7 +17,7 @@ public class SkyboundGamemanager : NetworkBehaviour
         public PlayerRosterEntry Seat;
         public float Progress;
         public int FinishOrder;
-        public int Points => FinishOrder != 0 ? 100 : Mathf.Min(99, Mathf.FloorToInt(Progress * 100f));
+        public int Points => FinishOrder != 0 ? 100 : PlayerRoster.DnfPoints(Progress);
     }
 
     public static SkyboundGamemanager Instance { get; private set; }

@@ -10,7 +10,6 @@ public class RaceProgressTracker : MonoBehaviour
     [SerializeField] Transform _spawnPoint;
     [SerializeField] Transform _finishPoint;
     [SerializeField] SpringTimer _springTimer;
-    [SerializeField] PointsEventScript _pointsEventScript;
     [SerializeField] List<Transform> _routeWaypoints = new();
     [SerializeField] bool _debugLogs;
 
@@ -27,8 +26,6 @@ public class RaceProgressTracker : MonoBehaviour
     Vector2[] _routePoints = System.Array.Empty<Vector2>();
     float[] _routeDistances = System.Array.Empty<float>();
     float _routeLength;
-    (Vector2[] points, float[] distances, float length) _primaryRoute;
-    (Vector2[] points, float[] distances, float length) _straightRoute;
 
     public struct PlayerProgress : INetworkSerializable
     {
@@ -80,14 +77,7 @@ public class RaceProgressTracker : MonoBehaviour
         if (_springTimer == null)
             _springTimer = FindFirstObjectByType<SpringTimer>();
 
-        if (_pointsEventScript == null)
-            _pointsEventScript = GetComponent<PointsEventScript>();
-
-        if (_pointsEventScript == null)
-            _pointsEventScript = FindFirstObjectByType<PointsEventScript>();
-
-        _primaryRoute = BuildRoute();
-        (_routePoints, _routeDistances, _routeLength) = _primaryRoute;
+        (_routePoints, _routeDistances, _routeLength) = BuildRoute();
     }
 
     void OnEnable()
@@ -204,10 +194,11 @@ public class RaceProgressTracker : MonoBehaviour
         if (progress.PlayerId < 0)
             return progress;
 
-        // Rejoining can give a seat a new network client id. Keep its first finish result.
-        if (_roundPlayers.TryGetValue(progress.PlayerId, out PlayerProgress previous) && previous.HasFinished)
+        // Falls and reconnects preserve the best distance and first finish for this seat.
+        _roundPlayers.TryGetValue(progress.PlayerId, out PlayerProgress previous);
+        progress.Progress = Mathf.Max(previous.Progress, progress.Progress);
+        if (previous.HasFinished)
         {
-            progress.Progress = previous.Progress;
             progress.HasFinished = previous.HasFinished;
             progress.FinishTime = previous.FinishTime;
         }
@@ -242,9 +233,7 @@ public class RaceProgressTracker : MonoBehaviour
         {
             PlayerProgress player = results[i];
             anyPlayerFinished |= player.HasFinished;
-            player.Points = _pointsEventScript != null
-                ? _pointsEventScript.CalculatePoints(player.Progress)
-                : Mathf.Clamp(Mathf.RoundToInt(player.Progress), 0, 100);
+            player.Points = player.HasFinished ? 100 : PlayerRoster.DnfPoints(player.Progress / 100f);
 
             if (player.PlayerId >= 0)
                 PlayerRoster.AddPoints(player.PlayerId, player.Points);
@@ -268,25 +257,22 @@ public class RaceProgressTracker : MonoBehaviour
             Debug.Log(BuildFinalResults(), this);
     }
 
-    internal void PrepareStraightRoute(Vector3 start, Vector3 finish) => _straightRoute = BuildRoute(start, finish);
-
-    internal void SelectRoute(bool straight)
+    internal void ResetRound()
     {
         _roundPlayers.Clear();
         _rankedPlayers.Clear();
-        (_routePoints, _routeDistances, _routeLength) = straight ? _straightRoute : _primaryRoute;
+        _nextProgressTime = 0f;
+        _finishedPlayers = 0;
     }
 
-    (Vector2[] points, float[] distances, float length) BuildRoute(Vector3? start = null, Vector3? finish = null)
+    (Vector2[] points, float[] distances, float length) BuildRoute()
     {
         List<Vector2> points = new();
 
-        if (start.HasValue)
-            AddRoutePoint(points, start.Value);
-        else if (_spawnPoint != null)
+        if (_spawnPoint != null)
             AddRoutePoint(points, _spawnPoint.position);
 
-        if (!start.HasValue && _routeWaypoints != null)
+        if (_routeWaypoints != null)
         {
             foreach (Transform waypoint in _routeWaypoints)
             {
@@ -295,9 +281,7 @@ public class RaceProgressTracker : MonoBehaviour
             }
         }
 
-        if (finish.HasValue)
-            AddRoutePoint(points, finish.Value);
-        else if (_finishPoint != null)
+        if (_finishPoint != null)
             AddRoutePoint(points, _finishPoint.position);
 
         Vector2[] routePoints = points.ToArray();

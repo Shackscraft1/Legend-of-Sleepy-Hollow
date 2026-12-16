@@ -19,9 +19,9 @@ public class KitchenMovement : NetworkBehaviour
     [SerializeField] private Transform mortalGrip;
     private Transform ghostGrip;
     [SerializeField] private Transform pump;
-    [SerializeField] private MeshRenderer pumpTank;
-    [SerializeField] private Material mortalTank;
-    [SerializeField] private Material ghostTank;
+    [SerializeField] private MeshRenderer pumpRenderer;
+    [SerializeField] private Material mortalPump;
+    [SerializeField] private Material ghostPump;
     [SerializeField] private AudioSource footstepsAudioSource;
     [SerializeField] private float pitchVariation = 0.2f;
     public float speed = 5f;
@@ -102,7 +102,7 @@ public class KitchenMovement : NetworkBehaviour
         visibleModel = showWorldModel ? (current == Ghost ? ghostModel : mortalModel) : null;
         lastModelPosition = transform.position;
         grip = current == Ghost ? ghostGrip : mortalGrip;
-        pumpTank.sharedMaterial = current == Ghost ? ghostTank : mortalTank;
+        pumpRenderer.sharedMaterial = current == Ghost ? ghostPump : mortalPump;
         pump.gameObject.SetActive(current != 0);
     }
 
@@ -115,8 +115,12 @@ public class KitchenMovement : NetworkBehaviour
         if (locked && Mouse.current != null)
         {
             Vector2 delta = Mouse.current.delta.ReadValue() * 0.16f;
-            yaw = Mathf.Repeat(yaw + delta.x, 360f);
-            pitch = Mathf.Clamp(pitch - delta.y, -MaxPitch, MaxPitch);
+            // Discard invalid pointer samples before they can poison the accumulated view angles.
+            if (float.IsFinite(delta.x) && float.IsFinite(delta.y))
+            {
+                yaw = Mathf.Repeat(yaw + delta.x % 360f, 360f);
+                pitch = Mathf.Clamp(pitch - delta.y, -MaxPitch, MaxPitch);
+            }
         }
 
         if (Time.unscaledTime >= nextLookSend
@@ -181,7 +185,9 @@ public class KitchenMovement : NetworkBehaviour
     private Quaternion AimPump(Vector3 toSight, Vector3 up)
     {
         // The barrel runs parallel to local +Z, above the hand pivot.
-        float drop = Mathf.Asin(waterGun.MuzzleOffset.y / toSight.magnitude) * Mathf.Rad2Deg;
+        float distance = toSight.magnitude;
+        if (distance < 0.001f) return Quaternion.identity;
+        float drop = Mathf.Asin(Mathf.Clamp(waterGun.MuzzleOffset.y / distance, -1f, 1f)) * Mathf.Rad2Deg;
         return Quaternion.LookRotation(toSight, up) * Quaternion.AngleAxis(drop, Vector3.right);
     }
 

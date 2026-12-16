@@ -17,14 +17,14 @@ public class Zoomcam : MonoBehaviour
 
     void Update()
     {
-        if (Mouse.current == null || cam == null)
+        if (Cursor.lockState != CursorLockMode.Locked || Mouse.current == null || cam == null)
             return;
         float scroll = Mouse.current.scroll.ReadValue().y;
-        if (scroll == 0)
+        if (!float.IsFinite(scroll) || scroll == 0f)
             return;
         var lens = cam.Lens;
-        lens.FieldOfView -= scroll * zoomSpeed;
-        lens.FieldOfView = Mathf.Clamp(lens.FieldOfView, minFOV, maxFOV);
+        float step = Mathf.Clamp(scroll, -1f, 1f) * zoomSpeed;
+        lens.FieldOfView = Mathf.Clamp(lens.FieldOfView - step, minFOV, maxFOV);
         cam.Lens = lens;
     }
 }
