@@ -8,7 +8,6 @@ using UnityEngine;
 public class SpringTimer : NetworkBehaviour
 {
     [SerializeField, Min(0f)] float timeLeft = 60f;
-    [SerializeField] bool endGameWhenTimeRunsOut;
     [SerializeField] bool countdownTimer;
     [SerializeField, Min(0f)] float countdownTime = 3f;
     [SerializeField] TMP_Text timerText;
@@ -109,9 +108,6 @@ public class SpringTimer : NetworkBehaviour
         _state.OnValueChanged -= HandleStateChanged;
         _straightaway.OnValueChanged -= ChangeCourse;
         RoundResults = null;
-
-        if (IsServer && Time.timeScale == 0f)
-            Time.timeScale = 1f;
     }
 
     void Update()
@@ -181,14 +177,6 @@ public class SpringTimer : NetworkBehaviour
                 _remainingTime.Value = 0f;
                 _state.Value = Finished;
                 TimerExpired?.Invoke();
-
-                if (endGameWhenTimeRunsOut)
-                {
-                    if (_debugLogs)
-                        Debug.Log("Game Over!", this);
-
-                    Time.timeScale = 0f;
-                }
             }
 
             return;
@@ -225,12 +213,7 @@ public class SpringTimer : NetworkBehaviour
         UpdateTimerText();
 
         if (newValue == Finished && !IsServer)
-        {
             TimerExpired?.Invoke();
-
-            if (endGameWhenTimeRunsOut)
-                Time.timeScale = 0f;
-        }
     }
 
     void UpdateTimerText()
@@ -263,7 +246,8 @@ public class SpringTimer : NetworkBehaviour
     {
         RoundResults = results;
         StopTimer();
-        RoundResultsRpc(results);
+        if (NetworkManager.ConnectedClientsIds.Count > (IsHost ? 1 : 0))
+            RoundResultsRpc(results);
     }
 
     [Rpc(SendTo.NotServer)]

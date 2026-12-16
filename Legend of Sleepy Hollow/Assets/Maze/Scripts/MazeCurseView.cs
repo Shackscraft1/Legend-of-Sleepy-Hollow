@@ -86,7 +86,9 @@ public sealed class MazeCurseView : MonoBehaviour
             descriptor.name = "Maze Curse Color";
             descriptor.clearBuffer = false;
             TextureHandle reflected = graph.CreateTexture(descriptor);
-            graph.AddBlitPass(source, reflected, new Vector2(-1f, 1f), Vector2.right, passName: "Maze Curse Mirror");
+            // Do not bake the build machine's absolute CallerFilePath into the player.
+            graph.AddBlitPass(source, reflected, new Vector2(-1f, 1f), Vector2.right,
+                passName: "Maze Curse Mirror", file: "MazeCurseView.cs");
             resources.cameraColor = reflected;
         }
     }

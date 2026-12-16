@@ -6,14 +6,13 @@ public class WaterGun_KF : NetworkBehaviour
 {
     [Header("Detection")]
     [SerializeField] float _detectionRadius = 2f;
-    [SerializeField] float _detectionAngle = 40f;
     [SerializeField] LayerMask _pickupLayer;
     private KitchenTimer round;
     private bool localTriggerHeld;
     private readonly NetworkVariable<bool> spraying = new();
     private KitchenMovement movement;
     private float nextTargetCheck;
-    private float detectionCosine;
+    private LineRenderer stream;
 
     [Header("Misc.")]
     [SerializeField] ParticleSystem waterParticles;
@@ -23,20 +22,24 @@ public class WaterGun_KF : NetworkBehaviour
     [SerializeField] AudioClip[] fireSounds;
     [SerializeField] AudioSource fireAudioSource;
     [SerializeField] float pitchVariation = 0.2f;
+    internal Vector3 MuzzleOffset => muzzle.localPosition;
 
     private void Awake()
     {
-        detectionCosine = Mathf.Cos(_detectionAngle * Mathf.Deg2Rad);
         movement = GetComponent<KitchenMovement>();
         if (muzzle != null)
-            waterParticles = KitchenParticles.Create(muzzle, "Water Spray", sprayMaterial, true);
+        {
+            waterParticles = KitchenParticles.Create(muzzle, "Water Spray", sprayMaterial, _detectionRadius);
+            stream = KitchenParticles.CreateStream(muzzle, sprayMaterial, _detectionRadius);
+        }
     }
 
     public override void OnNetworkSpawn()
     {
         if (IsServer)
             round = FindAnyObjectByType<KitchenTimer>();
-        spraying.OnValueChanged += UpdateWaterEffects;
+        if (!IsOwner)
+            spraying.OnValueChanged += UpdateWaterEffects;
         UpdateWaterEffects(false, spraying.Value);
     }
 
@@ -53,6 +56,7 @@ public class WaterGun_KF : NetworkBehaviour
             return;
 
         localTriggerHeld = held;
+        UpdateWaterEffects(!held, held);
         SetTriggerRpc(held);
     }
 
@@ -92,8 +96,8 @@ public class WaterGun_KF : NetworkBehaviour
         Vector3 forward = transform.forward;
         if (movement != null)
             movement.GetServerAim(out origin, out forward);
-        float radiusSquared = _detectionRadius * _detectionRadius;
-        float closestDistanceSquared = float.PositiveInfinity;
+        Ray jet = new Ray(origin, forward);
+        float closestDistance = _detectionRadius;
         Flame_KF closest = null;
 
         foreach (Flame_KF flame in round.Flames)
@@ -101,15 +105,15 @@ public class WaterGun_KF : NetworkBehaviour
             if (!flame.CanExtinguish(ObjectType_KF.Flame) || (_pickupLayer.value & (1 << flame.gameObject.layer)) == 0)
                 continue;
 
-            Vector3 offset = flame.transform.position - origin;
-            float distanceSquared = offset.sqrMagnitude;
-            if (distanceSquared >= closestDistanceSquared
-                || Vector3.Dot(forward, offset) < detectionCosine * Mathf.Sqrt(distanceSquared)
-                || (flame.TargetCollider.ClosestPoint(origin) - origin).sqrMagnitude > radiusSquared)
+            Collider target = flame.TargetCollider;
+            // Collider.Raycast misses when the nozzle is already inside a flame.
+            if (target.ClosestPoint(origin) == origin)
+                return flame;
+            if (!target.Raycast(jet, out RaycastHit hit, closestDistance))
                 continue;
 
             closest = flame;
-            closestDistanceSquared = distanceSquared;
+            closestDistance = hit.distance;
         }
         return closest;
     }
@@ -132,14 +136,17 @@ public class WaterGun_KF : NetworkBehaviour
 
     private void UpdateWaterEffects(bool previous, bool playing)
     {
+        if (stream != null)
+            stream.enabled = playing;
         if (playing && !waterParticles.isPlaying)
         {
-            waterParticles.Play();
+            waterParticles.Play(false);
+            waterParticles.Emit(1);
             PlayWaterAudio();
         }
         else if (!playing)
         {
-            waterParticles.Stop();
+            waterParticles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
             waterAudioSource.Stop();
         }
     }

@@ -727,7 +727,6 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   timer: 20
   timerSwitch: 5
-  scoreCap: 20
   textMeshProUGUI: {fileID: 175125713267688519}
   timeText: {fileID: 3655447100583416757}
   countDown: {fileID: 382995775337725062}

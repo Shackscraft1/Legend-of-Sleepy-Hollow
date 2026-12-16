@@ -19,7 +19,7 @@ public class Flame_KF : InteractFire_KF
         flameParticles = GetComponent<ParticleSystem>();
         TargetCollider = GetComponent<Collider>();
         if (steamMaterial != null)
-            steam = KitchenParticles.Create(transform, "Extinguish Steam", steamMaterial, false);
+            steam = KitchenParticles.Create(transform, "Extinguish Steam", steamMaterial);
     }
 
     public override void OnNetworkSpawn()

@@ -72,21 +72,17 @@ public class ScoreboardUI : MonoBehaviour
         if (_raceProgressTracker == null || Time.unscaledTime < _nextRefreshTime)
             return;
 
-        _nextRefreshTime = Time.unscaledTime + RefreshIntervalSeconds;
-        IReadOnlyList<RaceProgressTracker.PlayerProgress> players = _raceProgressTracker.FinalPlayers;
-        bool shouldShow = _raceProgressTracker.RaceFinished && players.Count > 0;
-        SetVisible(shouldShow);
-
-        if (!shouldShow)
+        if (!_raceProgressTracker.RaceFinished)
         {
-            foreach (ScoreboardSlot slot in _slots)
-            {
-                if (slot.slot != null)
-                    slot.slot.gameObject.SetActive(false);
-            }
-
+            _nextRefreshTime = Time.unscaledTime + RefreshIntervalSeconds;
             return;
         }
+
+        // Final standings are immutable for this scene.
+        enabled = false;
+        IReadOnlyList<RaceProgressTracker.PlayerProgress> players = _raceProgressTracker.FinalPlayers;
+        if (players.Count == 0) return;
+        SetVisible(true);
 
         int visibleCount = Mathf.Max(MinimumVisibleSlots, players.Count);
         EnsureSlotCount(visibleCount);

@@ -7,7 +7,6 @@ public class KitchenTimer : NetworkBehaviour
 {
     [SerializeField] private float timer = 5f;
     [SerializeField] private float timerSwitch = 5f;
-    [SerializeField, Min(1)] private int scoreCap = 20;
     private readonly NetworkVariable<int> countdownSeconds = new(6);
     private readonly NetworkVariable<int> roundSeconds = new();
     private readonly NetworkVariable<bool> roundActive = new();
@@ -133,9 +132,7 @@ public class KitchenTimer : NetworkBehaviour
 
         int playerId = player.Value.PlayerId;
         scores.TryGetValue(playerId, out int score);
-        scores[playerId] = ++score;
-        if (score >= scoreCap)
-            FinishRound();
+        scores[playerId] = score + 1;
         return true;
     }
 

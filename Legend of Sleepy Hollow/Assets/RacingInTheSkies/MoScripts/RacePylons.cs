@@ -7,8 +7,10 @@ public sealed class RacePylons : NetworkBehaviour
     [SerializeField] Transform obstacleRoot;
     [SerializeField] Material marking;
     [SerializeField] Material fabric;
+    [SerializeField] float[] edgeStations;
 
-    // MoScene has 88 pylons, identified by their authored hierarchy order.
+    // Append the edge markers after the 88 authored pylons so their network
+    // slots stay stable. The two masks cover up to 128 markers.
     readonly NetworkVariable<ulong> hiddenLow = new();
     readonly NetworkVariable<ulong> hiddenHigh = new();
     DisappearGameObject[] pylons;
@@ -16,6 +18,10 @@ public sealed class RacePylons : NetworkBehaviour
 
     void Awake()
     {
+        Transform template = obstacleRoot.GetChild(0);
+        for (int i = 0; i < edgeStations.Length; i++)
+            Instantiate(template, obstacleRoot).name = i % 2 == 0 ? "Left edge pylon" : "Right edge pylon";
+
         pylonMesh = BuildPylonMesh();
         var materials = new[] { marking, fabric };
         pylons = new DisappearGameObject[obstacleRoot.childCount];
@@ -23,6 +29,22 @@ public sealed class RacePylons : NetworkBehaviour
         {
             pylons[i] = obstacleRoot.GetChild(i).GetComponent<DisappearGameObject>();
             pylons[i].Initialize(this, i, pylonMesh, materials);
+        }
+    }
+
+    internal void PositionEdges(RaceCourse course, float halfWidth, float ceiling)
+    {
+        // Stations lie between the existing walls. Cover one boundary at all
+        // altitudes, leaving the middle and opposite lane open at each one.
+        int first = pylons.Length - edgeStations.Length;
+        for (int i = 0; i < edgeStations.Length; i++)
+        {
+            float x = edgeStations[i];
+            float side = i % 2 == 0 ? 1f : -1f;
+            float z = course.CenterZ(x) + side * (halfWidth - 1.5f);
+            Transform marker = pylons[first + i].transform;
+            marker.SetPositionAndRotation(new Vector3(x, ceiling * 0.5f, z), Quaternion.identity);
+            marker.localScale = new Vector3(5f, ceiling + 1f, 6.5f);
         }
     }
 

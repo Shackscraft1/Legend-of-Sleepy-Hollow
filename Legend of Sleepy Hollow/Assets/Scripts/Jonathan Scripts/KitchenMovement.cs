@@ -7,6 +7,7 @@ public class KitchenMovement : NetworkBehaviour
 {
     private static readonly int SpeedParameter = Animator.StringToHash("Speed");
     private static readonly Vector3 EyeOffset = Vector3.up * 0.7f;
+    private const float SightDistance = 2.5f;
     private const byte Mortal = 1;
     private const byte Ghost = 2;
     private const float MaxPitch = 65f;
@@ -31,6 +32,9 @@ public class KitchenMovement : NetworkBehaviour
     private Rigidbody body;
     private Animator visibleModel;
     private Transform grip;
+    private Vector3 viewPumpPosition;
+    private Quaternion viewPumpRotation;
+    private Vector3 viewMuzzlePosition;
     private Vector3 lastModelPosition;
     private Vector3 serverMoveDirection;
     private Vector3 lastSentDirection;
@@ -44,6 +48,9 @@ public class KitchenMovement : NetworkBehaviour
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
+        viewPumpPosition = pump.localPosition;
+        viewPumpRotation = AimPump(Vector3.forward * SightDistance - viewPumpPosition, Vector3.up);
+        viewMuzzlePosition = viewPumpPosition + viewPumpRotation * waterGun.MuzzleOffset;
         ghostGrip = ghostModel.transform.Find("root/torso/arm-right");
         timer = FindAnyObjectByType<KitchenTimer>();
     }
@@ -171,11 +178,18 @@ public class KitchenMovement : NetworkBehaviour
             body.MovePosition(body.position + serverMoveDirection * (speed * Time.fixedDeltaTime));
     }
 
+    private Quaternion AimPump(Vector3 toSight, Vector3 up)
+    {
+        // The barrel runs parallel to local +Z, above the hand pivot.
+        float drop = Mathf.Asin(waterGun.MuzzleOffset.y / toSight.magnitude) * Mathf.Rad2Deg;
+        return Quaternion.LookRotation(toSight, up) * Quaternion.AngleAxis(drop, Vector3.right);
+    }
+
     internal void GetServerAim(out Vector3 origin, out Vector3 forward)
     {
         Quaternion look = Quaternion.Euler(replicatedPitch.Value, serverYaw, 0f);
-        forward = look * Vector3.forward;
-        origin = body.position + EyeOffset + forward * 0.55f;
+        origin = body.position + EyeOffset + look * viewMuzzlePosition;
+        forward = look * (viewPumpRotation * Vector3.forward);
     }
 
     private void LateUpdate()
@@ -189,14 +203,15 @@ public class KitchenMovement : NetworkBehaviour
 
         if (IsOwner)
         {
-            Vector3 position = cameraTransform.TransformPoint(new Vector3(0.25f, -0.23f, 0.54f));
-            Vector3 sightPoint = cameraTransform.TransformPoint(Vector3.forward * 2.5f);
-            pump.SetPositionAndRotation(position, Quaternion.LookRotation(sightPoint - position, cameraTransform.up));
+            pump.SetPositionAndRotation(cameraTransform.TransformPoint(viewPumpPosition),
+                cameraTransform.rotation * viewPumpRotation);
         }
         else
         {
             Quaternion aim = Quaternion.Euler(replicatedPitch.Value, transform.eulerAngles.y, 0f);
-            pump.SetPositionAndRotation(grip.position, aim);
+            Vector3 sight = transform.position + EyeOffset + aim * (Vector3.forward * SightDistance);
+            Vector3 hand = grip.position;
+            pump.SetPositionAndRotation(hand, AimPump(sight - hand, aim * Vector3.up));
         }
 
         Vector3 travel = transform.position - lastModelPosition;

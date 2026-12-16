@@ -12,6 +12,7 @@ public class ArcadePlayer : NetworkBehaviour
 
     private const float RecoveryDuration = 3f;
     private const float ShieldDuration = 10f;
+    private const float SpottingCooldown = 3f;
 
     [Header("Player Properties")]
     [SerializeField] private Camera playerCamera;
@@ -73,6 +74,8 @@ public class ArcadePlayer : NetworkBehaviour
     private double ServerNow => NetworkManager.ServerTime.Time;
     private bool IsRecovering => recoveryUntil.Value > 0d;
     private bool CanBeCaught => IsSpawned && !IsRecovering && shieldUntil.Value <= ServerNow;
+    private ArcadeMonster pursuer;
+    private float nextSpotTime;
     internal int RecoverySecondsRemaining => IsRecovering
         ? Mathf.Clamp(Mathf.CeilToInt((float)(recoveryUntil.Value - ServerNow)), 1, (int)RecoveryDuration)
         : 0;
@@ -118,6 +121,7 @@ public class ArcadePlayer : NetworkBehaviour
             originalSpawnPosition = transform.position;
             originalSpawnRotation = transform.rotation;
             respawnRequested = false;
+            nextSpotTime = 0f;
         }
 
         playerCamera.enabled = IsOwner;
@@ -195,6 +199,7 @@ public class ArcadePlayer : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         SpawnedPlayers.Remove(this);
+        if (pursuer != null) pursuer.StopPursuit();
         flashlightActive.OnValueChanged -= FlashlightUpdate;
 
         if (!IsOwner)
@@ -218,6 +223,19 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions.ArcadePlayer.Flash.performed -= OnFlash;
 
         inputSystemActions.Disable();
+    }
+
+    internal bool CanBePursuedBy(ArcadeMonster monster)
+    {
+        return IsServer && isActiveAndEnabled && CanBeCaught && Time.time >= nextSpotTime &&
+            (pursuer == null || pursuer == monster);
+    }
+
+    internal void SetPursuer(ArcadeMonster monster)
+    {
+        pursuer = monster;
+        // Losing a ghost gives the player a head start against every ghost, not just that one.
+        if (monster == null) nextSpotTime = Time.time + SpottingCooldown;
     }
 
     internal bool TryCatch()

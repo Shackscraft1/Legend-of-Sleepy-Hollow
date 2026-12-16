@@ -36,6 +36,7 @@ public class ArcadeMachine : NetworkBehaviour
 
     [Header("Monster Spawn Properties")]
     public float spawnTimer = 30f;
+    private const float SpawnClearance = 5f;
     private NetworkObject activeMonster;
 
     [Header("Arcade Machine Audio")]
@@ -103,9 +104,16 @@ public class ArcadeMachine : NetworkBehaviour
             return false;
         }
         if (activeMonster != null && activeMonster.IsSpawned) return false;
+        if (ArcadeMonster.SpawnedMonsters.Count >= ArcadeMonster.PopulationLimit) return false;
+
+        foreach (ArcadePlayer player in ArcadePlayer.SpawnedPlayers)
+        {
+            if ((player.transform.position - monsterSpawnPoint.position).sqrMagnitude < SpawnClearance * SpawnClearance)
+                return false;
+        }
 
         activeMonster = Instantiate(monster, monsterSpawnPoint.position, monsterSpawnPoint.rotation).GetComponent<NetworkObject>();
-        activeMonster.Spawn();
+        activeMonster.Spawn(destroyWithScene: true);
 
         return true;
     }
@@ -172,6 +180,7 @@ public class ArcadeMachine : NetworkBehaviour
         if (newProgress >= RequiredRepair)
         {
             machineFixed.Value = true;
+            if (activeMonster != null && activeMonster.IsSpawned) activeMonster.Despawn();
             gameManager.RecordMachineRepair();
         }
     }

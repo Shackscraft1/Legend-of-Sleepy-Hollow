@@ -545,7 +545,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaterGun_KF
   ShowTopMostFoldoutHeaderGroup: 1
   _detectionRadius: 2
-  _detectionAngle: 40
   _pickupLayer:
     serializedVersion: 2
     m_Bits: 4294967295

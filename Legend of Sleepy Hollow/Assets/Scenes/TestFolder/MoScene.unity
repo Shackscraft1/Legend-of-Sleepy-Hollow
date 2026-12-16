@@ -11634,6 +11634,21 @@ MonoBehaviour:
   obstacleRoot: {fileID: 1743681285}
   marking: {fileID: 2100000, guid: 475e4af5acbcc41bb836cd03a0826eed, type: 2}
   fabric: {fileID: 2100000, guid: ddce9a522847347f2994b1ae1cc5cae2, type: 2}
+  edgeStations:
+  - -1710
+  - -1632
+  - -1565
+  - -1490
+  - -1400
+  - -1305
+  - -1195
+  - -1068
+  - -932
+  - -790
+  - -720
+  - -580
+  - -500
+  - -420
 --- !u!1 &1610599357
 GameObject:
   m_ObjectHideFlags: 0

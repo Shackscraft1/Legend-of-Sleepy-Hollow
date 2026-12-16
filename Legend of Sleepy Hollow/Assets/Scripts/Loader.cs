@@ -10,6 +10,7 @@ public static class Loader
 
     static string _targetSceneName;
     static bool _loading;
+    static bool _prepared;
 
     static LoaderCallback _view;
     static readonly List<(MonoBehaviour owner, Func<float> progress)> Preparations = new();
@@ -19,6 +20,7 @@ public static class Loader
     {
         _targetSceneName = null;
         _loading = false;
+        _prepared = false;
         _view = null;
         Preparations.Clear();
     }
@@ -71,7 +73,7 @@ public static class Loader
         }
     }
 
-    internal static bool IsPreparing(Scene scene) => _loading && IsTarget(scene);
+    internal static bool IsPreparing(Scene scene) => _loading && !_prepared && IsTarget(scene);
 
     static bool IsTarget(Scene scene) => scene.name == _targetSceneName ||
         scene.path == _targetSceneName || scene.path == _targetSceneName + ".unity";
@@ -147,7 +149,16 @@ public static class Loader
         }
 
         if (SceneManager.GetActiveScene() != destination) yield break;
-        // Let the completed scene render behind the opaque view before revealing it.
+        // Release StartDestination, not the overlay. The host still needs to spawn
+        // the player, select a course and render its first frame.
+        _prepared = true;
+        view.ShowPreparing(target, 100);
+        yield return null;
+        var session = OverworldSessionHandoff.Local;
+        float deadline = Time.realtimeSinceStartup + 10f;
+        while (session != null && (session.IsTravelling || session.IsStarting) &&
+            SceneManager.GetActiveScene() == destination && Time.realtimeSinceStartup < deadline)
+            yield return null;
         yield return null;
         if (SceneManager.GetActiveScene() == destination)
             Debug.Log($"[SceneLoad] {destination.name}: revealing prepared scene (frame {Time.frameCount}).");

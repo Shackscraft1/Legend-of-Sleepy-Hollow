@@ -52,7 +52,10 @@ public sealed class SpringCeilingSpikes : MonoBehaviour
 
     void OnDestroy() => Destroy(_mesh);
 
-    void OnTriggerEnter(Collider other)
+    void OnTriggerEnter(Collider other) => Release(other);
+    void OnTriggerStay(Collider other) => Release(other);
+
+    static void Release(Collider other)
     {
         var player = other.GetComponentInParent<SpringPlayerMovementInput>();
         if (player == null || !player.IsServer || !player.IsSpawned || player.HasFinished || !player.IsGravityInverted)

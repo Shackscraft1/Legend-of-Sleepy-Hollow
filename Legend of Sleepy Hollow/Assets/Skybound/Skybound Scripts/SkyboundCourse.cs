@@ -54,6 +54,7 @@ public sealed class SkyboundCourse : MonoBehaviour
         if (backdropMaterial != null) backdrop = SkyboundBackdrop.Create(transform, bounds, backdropMaterial);
         FallHeight = transform.TransformPoint(bounds.min).y - 25f;
         BuildCheckpoint();
+        Finish.BuildGate();
     }
 
     private void BuildCheckpoint()

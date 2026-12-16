@@ -4,7 +4,7 @@ using UnityEngine;
 // Timer that should call the SpringEndGameReturn script once it runs out (aka the game ends)
 public class SpringReturnTimer : MonoBehaviour
 {
-    [SerializeField] CanvasGroup _scoreboardCanvasGroup;
+    [SerializeField] RaceProgressTracker _race;
     [SerializeField] TMP_Text _returnTimerText;
     [SerializeField] SpringEndGameReturn _endGameReturn;
     [SerializeField, Min(0f)] float _countdownSeconds = 10f;
@@ -19,21 +19,19 @@ public class SpringReturnTimer : MonoBehaviour
 
     void Awake()
     {
-        if (_scoreboardCanvasGroup == null)
-            _scoreboardCanvasGroup = GetComponent<CanvasGroup>();
-
         if (_endGameReturn == null)
             _endGameReturn = GetComponent<SpringEndGameReturn>();
     }
 
     void Update()
     {
-        if (_returnStarted || _scoreboardCanvasGroup == null)
+        if (_returnStarted || _race == null)
             return;
 
         if (!_countdownStarted)
         {
-            if (_scoreboardCanvasGroup.alpha <= 0.99f)
+            // The return must not depend on a visible or populated scoreboard.
+            if (!_race.RaceFinished)
                 return;
 
             _countdownStarted = true;
