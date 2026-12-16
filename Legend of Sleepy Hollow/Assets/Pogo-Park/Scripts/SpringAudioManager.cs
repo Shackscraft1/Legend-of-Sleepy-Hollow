@@ -41,7 +41,8 @@ public class SpringAudioManager : MonoBehaviour
 
     readonly Dictionary<ulong, AudioSource> _chargeLoops = new();
     readonly Dictionary<ulong, AudioSource> _sawLoops = new();
-    readonly List<AudioSource> _oneShots = new();
+    readonly AudioSource[] _oneShots = new AudioSource[PlayerRoster.MaxMinigamePlayers * 3];
+    int _nextVoice;
 
     void Awake()
     {
@@ -63,6 +64,8 @@ public class SpringAudioManager : MonoBehaviour
         _musicSource.playOnAwake = false;
         _musicSource.loop = true;
         _musicSource.volume = _musicVolume / 100f;
+        for (int i = 0; i < _oneShots.Length; i++)
+            _oneShots[i] = CreateSource("Pogo effect", transform, null, false);
     }
 
     void Start()
@@ -87,14 +90,6 @@ public class SpringAudioManager : MonoBehaviour
 
         UpdateLoopVolumes(_chargeLoops, 1f);
         UpdateLoopVolumes(_sawLoops, _sawSpinVolumeMultiplier);
-
-        for (int i = _oneShots.Count - 1; i >= 0; i--)
-        {
-            if (_oneShots[i] == null)
-                _oneShots.RemoveAt(i);
-            else
-                _oneShots[i].volume = _effectsVolume / 100f;
-        }
     }
 
     void UpdateLoopVolumes(
@@ -203,16 +198,12 @@ public class SpringAudioManager : MonoBehaviour
         // Lower pitch makes the powered jump sound deeper and longer.
         float pitch = powered ? 0.75f : 1f;
 
-        PlayOneShot(
-            clip,
-            position,
-            powered ? "Powered Jump" : "Jump",
-            pitch);
+        PlayOneShot(clip, position, pitch);
     }
 
     public void PlayBoostReady(Vector3 position)
     {
-        PlayOneShot(_boostReady, position, "Boost Ready");
+        PlayOneShot(_boostReady, position);
     }
 
     public void PlayLand(Vector3 position, int clipIndex = -1)
@@ -225,82 +216,52 @@ public class SpringAudioManager : MonoBehaviour
         if (clip == null)
             clip = _land;
 
-        PlayOneShot(clip, position, "Land");
+        PlayOneShot(clip, position);
     }
 
     public void PlayCollision(Vector3 position)
     {
-        PlayOneShot(_collision, position, "Player Bump");
+        PlayOneShot(_collision, position);
     }
 
     public void PlayCountdownStart()
     {
-        PlayOneShot(
-            _countdownStart,
-            transform.position,
-            "Countdown Start",
-            1f,
-            false);
+        PlayOneShot(_countdownStart, transform.position, spatial: false);
     }
 
     public void PlayCountdownTick()
     {
-        PlayOneShot(
-            _countdownTick,
-            transform.position,
-            "Countdown Tick",
-            1f,
-            false);
+        PlayOneShot(_countdownTick, transform.position, spatial: false);
     }
 
     public void PlayCountdownGo()
     {
-        PlayOneShot(
-            _countdownGo,
-            transform.position,
-            "Countdown Go",
-            1f,
-            false);
+        PlayOneShot(_countdownGo, transform.position, spatial: false);
     }
 
     public void PlayPlayerFinished(Vector3 position)
     {
-        PlayOneShot(_playerFinished, position, "Player Finished");
+        PlayOneShot(_playerFinished, position);
     }
 
     public void PlayVictory()
     {
-        PlayOneShot(
-            _victory,
-            transform.position,
-            "Victory",
-            1f,
-            false);
+        PlayOneShot(_victory, transform.position, spatial: false);
     }
 
     public void PlayRaceIncomplete()
     {
-        PlayOneShot(
-            _raceIncomplete,
-            transform.position,
-            "Race Incomplete",
-            1f,
-            false);
+        PlayOneShot(_raceIncomplete, transform.position, spatial: false);
     }
 
     public void PlayNoPlayersFinished()
     {
-        PlayOneShot(
-            _noPlayersFinished,
-            transform.position,
-            "No Players Finished",
-            1f,
-            false);
+        PlayOneShot(_noPlayersFinished, transform.position, spatial: false);
     }
 
     public void PlayError(Vector3 position)
     {
-        PlayOneShot(_error, position, "Error");
+        PlayOneShot(_error, position);
     }
 
     public void PlayHazardRespawn(Vector3 position)
@@ -385,25 +346,24 @@ public class SpringAudioManager : MonoBehaviour
     void PlayOneShot(
         AudioClip clip,
         Vector3 position,
-        string objectName,
         float pitch = 1f,
         bool spatial = true)
     {
         if (clip == null)
             return;
 
-        pitch = Mathf.Max(0.01f, pitch);
-
-        AudioSource source = CreateSource(objectName, null, clip, false);
+        // Reuse idle voices; if all players trigger effects together, replace the
+        // oldest one. Web Audio may not know the clip duration until decoding ends.
+        int voice = _nextVoice;
+        for (int i = 0; i < _oneShots.Length && _oneShots[voice].isPlaying; i++)
+            voice = (voice + 1) % _oneShots.Length;
+        _nextVoice = (voice + 1) % _oneShots.Length;
+        AudioSource source = _oneShots[voice];
+        source.clip = clip;
+        source.volume = _effectsVolume / 100f;
+        source.spatialBlend = spatial ? _spatialBlend : 0f;
         source.transform.position = position;
         source.pitch = pitch;
-
-        if (!spatial)
-            source.spatialBlend = 0f;
-
-        _oneShots.Add(source);
         source.Play();
-
-        Destroy(source.gameObject, clip.length / pitch + 0.1f);
     }
 }
