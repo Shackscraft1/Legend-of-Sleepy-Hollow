@@ -184,6 +184,7 @@ public class SkyboundGamemanager : NetworkBehaviour
         if (!seat.HasValue) return;
         Racer racer = GetRacer(seat.Value);
         if (racer.FinishOrder == 0) racer.FinishOrder = ++finishCount;
+        PlayerRoster.Local.ReportRound(racer.Seat.PlayerId, racer.Points);
     }
 
     private Racer GetRacer(PlayerRosterEntry seat)
@@ -229,7 +230,10 @@ public class SkyboundGamemanager : NetworkBehaviour
             if (racer.FinishOrder != 0) continue;
             everyoneFinished = false;
             if (samplePositions && racer.Position != null)
+            {
                 racer.Progress = Mathf.Max(racer.Progress, course.ProgressAt(racer.Position.position));
+                PlayerRoster.Local.ReportRound(racer.Seat.PlayerId, racer.Points);
+            }
         }
         return allPresent;
     }
@@ -256,7 +260,7 @@ public class SkyboundGamemanager : NetworkBehaviour
         {
             Racer racer = results[i];
             int points = racer.Points;
-            PlayerRoster.AddPoints(racer.Seat.PlayerId, points);
+            PlayerRoster.Local.ReportRound(racer.Seat.PlayerId, points, final: true);
             string name = string.IsNullOrWhiteSpace(racer.Seat.Username)
                 ? $"Player {racer.Seat.PlayerId}" : racer.Seat.Username.Trim();
             if (name.Length > 32) name = name.Substring(0, 32);

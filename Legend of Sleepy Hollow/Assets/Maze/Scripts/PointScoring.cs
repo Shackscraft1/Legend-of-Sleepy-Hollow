@@ -11,12 +11,16 @@ internal sealed class PointScoring
     internal void Record(int playerId, int points)
     {
         if (!_bestByPlayerId.TryGetValue(playerId, out int previous) || points > previous)
+        {
             _bestByPlayerId[playerId] = points;
+            PlayerRoster.Local.ReportRound(playerId, points, PlayerRoster.RoundStat.Corners, points / PointsPerCorner);
+        }
     }
 
     internal void AwardMatchPoints()
     {
         foreach (var result in _bestByPlayerId)
-            PlayerRoster.AddPoints(result.Key, result.Value);
+            PlayerRoster.Local.ReportRound(result.Key, result.Value, PlayerRoster.RoundStat.Corners,
+                result.Value / PointsPerCorner, final: true);
     }
 }

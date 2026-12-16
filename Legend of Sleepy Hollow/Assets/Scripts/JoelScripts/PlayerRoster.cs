@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
  * the GameSession object, is moved to DontDestroyOnLoad, and follows the session
  * into every minigame scene. The server owns it; the whole list is replicated.
  *
- * Minigame devs: call AddLocalPoints / SubmitLocalResult from your score code,
+ * Minigame devs: call ReportRound from the host’s score code,
  * and GoTo / ReturnToOverworld when the round needs a different scene.
  */
 
@@ -393,6 +393,7 @@ public class PlayerRoster : NetworkBehaviour
         SceneArrived = null;
         CabinProgressChanged = null;
         CabinVotesChanged = null;
+        RoundScoreChanged = null;
     }
 
     [Serializable]
@@ -596,6 +597,7 @@ public class PlayerRoster : NetworkBehaviour
         }
 
         Local = this;
+        ResetScores();
         DontDestroyOnLoad(gameObject);
         _roster.OnValueChanged += HandleRosterChanged;
         _completedCabins.OnListChanged += HandleCabinProgressChanged;
@@ -835,98 +837,48 @@ public class PlayerRoster : NetworkBehaviour
         return null;
     }
 
-    // ------------------------------------------------------------------
-    // Minigame-facing API: points move through one server RPC so every
-    // machine ends the round with the same numbers.
-    // ------------------------------------------------------------------
+    internal enum RoundStat : byte { Course, Machines, Fires, Corners }
+    internal static event Action<RoundStat, int, int, bool> RoundScoreChanged;
 
-    /// <summary>Add points to one player by their stable player id.</summary>
-    public static void AddPoints(int playerId, int points)
+    // The host samples gameplay. Only the seat's current owner receives a live
+    // estimate. Never accept point amounts from clients or count estimates twice.
+    readonly Dictionary<int, (ulong client, RoundStat stat, int count, int points, bool final)> _scores = new(MaxMinigamePlayers);
+
+    internal void ResetScores() => _scores.Clear();
+
+    internal void ReportRound(int playerId, int points, RoundStat stat = RoundStat.Course, int count = 0, bool final = false)
     {
-        // Only the server awards a result for an explicit player.
-        if (Local != null && !Local.IsServer)
-            return;
-        SubmitLocalResult(playerId, points, GameTeam.Mortal, 0);
+        if (!IsServer || !IsSpawned || NetworkManager.ShutdownInProgress || playerId < 0) return;
+        PlayerRosterEntry? seat = FindByPlayerId(playerId);
+        if (!seat.HasValue) return;
+        ulong client = seat.Value.ClientId;
+        points = Math.Clamp(points, 0, 100);
+        var update = (client, stat, count, points, final);
+        if (_scores.TryGetValue(playerId, out var last) && (last.final || last == update)) return;
+        _scores[playerId] = update;
+        if (final && points != 0) AwardRound(playerId, points);
+        if (client == UnclaimedClientId || !NetworkManager.ConnectedClients.ContainsKey(client)) return;
+        if (client == NetworkManager.LocalClientId)
+            RoundScoreChanged?.Invoke(stat, count, points, final);
+        else
+            ShowRoundRpc(stat, count, points, final, RpcTarget.Single(client, RpcTargetUse.Temp));
     }
 
-    /// <summary>Add points for the local player only.</summary>
-    public static void AddLocalPoints(int points) =>
-        SubmitLocalResult(-1, points, GameTeam.Mortal, 0);
+    [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
+    void ShowRoundRpc(RoundStat stat, int count, int points, bool final, RpcParams target = default) =>
+        RoundScoreChanged?.Invoke(stat, count, points, final);
 
-    // End-of-minigame submit: playerPoints land on the local player, teamPoints
-    // on every entry of the local player's team. playerId -1 means "the local player".
-    public static void SubmitLocalResult(
-        int playerId,
-        int playerPoints,
-        GameTeam team,
-        int teamPoints
-    )
+    void AwardRound(int playerId, int points)
     {
-        if (NetworkManager.Singleton is not { IsListening: true, ShutdownInProgress: false })
-            return;
-        PlayerRoster roster = Local;
-        if (roster == null)
-        {
-            Debug.LogWarning("Result ignored: the session roster has not spawned.");
-            return;
-        }
-
-        if (playerId < 0)
-            playerId = roster.LocalPlayerId;
-        if (playerId < 0 && teamPoints == 0)
-        {
-            Debug.LogWarning("SubmitLocalResult: not on roster yet.");
-            return;
-        }
-
-        if (
-            roster.IsSpawned
-            && roster.NetworkManager.IsListening
-            && !roster.NetworkManager.ShutdownInProgress
-        )
-            roster.SubmitResultServerRpc(playerId, playerPoints, team, teamPoints);
-    }
-
-    [Rpc(SendTo.Server)]
-    void SubmitResultServerRpc(
-        int playerId,
-        int playerPoints,
-        GameTeam team,
-        int teamPoints,
-        RpcParams rpcParams = default
-    )
-    {
-        ulong sender = rpcParams.Receive.SenderClientId;
-        if (sender != Unity.Netcode.NetworkManager.ServerClientId)
-        {
-            if (InOverworld || teamPoints != 0 || FindByClientId(sender)?.PlayerId != playerId)
-                return;
-        }
-
         Commit(rows =>
         {
-            if (playerId >= 0)
-            {
-                int index = rows.FindIndex(e => e.PlayerId == playerId);
-                if (index < 0)
-                    Debug.LogWarning($"SubmitResult: no roster entry {playerId}.");
-                else
-                {
-                    PlayerRosterEntry entry = rows[index];
-                    entry.AddPoints(playerPoints);
-                    rows[index] = entry;
-                }
-            }
-
             for (int i = 0; i < rows.Count; i++)
             {
-                if (teamPoints == 0 || rows[i].Team != team)
-                    continue;
-                if (rows[i].ClientId == UnclaimedClientId)
-                    continue; // empty seat scores nothing
-                PlayerRosterEntry entry = rows[i];
-                entry.AddPoints(teamPoints);
-                rows[i] = entry;
+                PlayerRosterEntry row = rows[i];
+                if (row.PlayerId != playerId) continue;
+                row.AddPoints(points);
+                rows[i] = row;
+                break;
             }
         });
     }
@@ -1180,6 +1132,7 @@ public class PlayerRoster : NetworkBehaviour
             return;
 
         Time.timeScale = 1f;
+        if (mode == LoadSceneMode.Single) ResetScores();
 
         if (sceneName == OverworldScene)
             LandLocalPlayer();

@@ -16,6 +16,7 @@ public class ArcadePlayer : NetworkBehaviour
 
     [Header("Player Properties")]
     [SerializeField] private Camera playerCamera;
+    private CameraMouseLock cameraInput;
 
     [SerializeField] private Light playerFlashlight;
 
@@ -124,14 +125,12 @@ public class ArcadePlayer : NetworkBehaviour
             nextSpotTime = 0f;
         }
 
-        playerCamera.enabled = IsOwner;
-
-        ArcadePlayerCamera cameraController = playerCamera.GetComponent<ArcadePlayerCamera>();
-
-        if (cameraController != null)
+        if (IsOwner)
         {
-            cameraController.enabled = IsOwner;
+            cameraInput = playerCamera.GetComponent<CameraMouseLock>();
+            cameraInput.enabled = !gameManager.GameEnded;
         }
+        playerCamera.gameObject.SetActive(IsOwner);
 
         flashlightActive.OnValueChanged += FlashlightUpdate;
 
@@ -201,6 +200,7 @@ public class ArcadePlayer : NetworkBehaviour
         SpawnedPlayers.Remove(this);
         if (pursuer != null) pursuer.StopPursuit();
         flashlightActive.OnValueChanged -= FlashlightUpdate;
+        playerCamera.gameObject.SetActive(false);
 
         if (!IsOwner)
         {
@@ -339,6 +339,7 @@ public class ArcadePlayer : NetworkBehaviour
 
         if (gameManager.GameEnded)
         {
+            cameraInput.enabled = false;
             availableArcadeMachineTMP.gameObject.SetActive(false);
 
             repairMeter.gameObject.SetActive(false);

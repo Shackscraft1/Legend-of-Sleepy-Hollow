@@ -93,6 +93,7 @@ public class KitchenTimer : NetworkBehaviour
                         RegisterPlayer(player.Value.PlayerId);
                 }
                 roundActive.Value = true;
+                PublishScores();
             }
             return;
         }
@@ -133,7 +134,17 @@ public class KitchenTimer : NetworkBehaviour
         int playerId = player.Value.PlayerId;
         scores.TryGetValue(playerId, out int score);
         scores[playerId] = score + 1;
+        PublishScores();
         return true;
+    }
+
+    private void PublishScores()
+    {
+        int best = 0;
+        foreach (int count in scores.Values) best = Mathf.Max(best, count);
+        foreach (var player in scores)
+            PlayerRoster.Local.ReportRound(player.Key, PlayerRoster.ProgressPoints(player.Value, best),
+                PlayerRoster.RoundStat.Fires, player.Value);
     }
 
     private void FinishRound()
@@ -155,7 +166,7 @@ public class KitchenTimer : NetworkBehaviour
             var player = ranked[i];
             if (i > 0 && player.Value != ranked[i - 1].Value) place = i + 1;
             int points = PlayerRoster.ProgressPoints(player.Value, best);
-            if (points > 0) PlayerRoster.AddPoints(player.Key, points);
+            PlayerRoster.Local.ReportRound(player.Key, points, PlayerRoster.RoundStat.Fires, player.Value, final: true);
 
             var entry = PlayerRoster.Local?.FindByPlayerId(player.Key);
             string username = entry?.Username ?? $"Player {player.Key}";

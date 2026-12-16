@@ -1,78 +1,27 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.EventSystems;
 
+[DefaultExecutionOrder(-50)]
 public class ArcadePlayerCamera : MonoBehaviour
 {
-    [Header("ArcadePlayer Reference")]
-    [SerializeField] private Transform arcadePlayer;
+    [SerializeField] private Rigidbody body;
+    [SerializeField] private Transform head;
+    private CameraMouseLock cameraInput;
+    private float pitch;
 
-    [Header("ArcadePlayer Camera Properties")]
-    private float cameraSensitivity = 1f;
-    private float verticalRotation = 0f;
-
-    private bool usingCamera = true;
-
-    private void Start()
+    private void Awake()
     {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        cameraInput = GetComponent<CameraMouseLock>();
     }
 
     private void Update()
     {
-        if (Keyboard.current == null || Mouse.current == null)
-        {
-            return;
-        }
+        Vector2 delta = cameraInput.LookDelta;
+        if (delta.x != 0f)
+            body.rotation *= Quaternion.AngleAxis(delta.x, Vector3.up);
 
-        if (Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            usingCamera = false;
-
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
-            return;
-        }
-
-        if (Mouse.current.leftButton.wasPressedThisFrame && !usingCamera)
-        {
-            if (EventSystem.current != null &&
-                EventSystem.current.IsPointerOverGameObject())
-            {
-                return;
-            }
-
-            usingCamera = true;
-
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
-
-        if (!usingCamera)
-        {
-            return;
-        }
-
-        Vector2 mouseMovement = Mouse.current.delta.ReadValue();
-
-        float x = mouseMovement.x * cameraSensitivity;
-        float y = mouseMovement.y * cameraSensitivity;
-
-        verticalRotation -= y;
-        verticalRotation = Mathf.Clamp(verticalRotation, -90f, 90f);
-
-        transform.localRotation = Quaternion.Euler(verticalRotation, 0f, 0f);
-
-        arcadePlayer.Rotate(Vector3.up * x);
-    }
-
-    private void OnDisable()
-    {
-        usingCamera = false;
-
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        if (delta.y == 0f) return;
+        pitch = Mathf.Clamp(pitch - delta.y, -85f, 85f);
+        // The flashlight follows the head. It must not run a second look controller.
+        head.localRotation = transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 }

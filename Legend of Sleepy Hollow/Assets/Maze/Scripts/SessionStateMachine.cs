@@ -266,6 +266,10 @@ public class SessionStateMachine : NetworkBehaviour
         }
 
         _scoring.Reset();
+        PlayerRoster.Local.ResetScores();
+        foreach (ulong clientId in NetworkManager.ConnectedClientsIds)
+            if (PlayerRoster.Local.FindByClientId(clientId) is { } player)
+                _scoring.Record(player.PlayerId, 0);
         _countdownRemaining.Value = countdownSeconds;
         ChangePhase(SessionPhase.Countdown, reason);
     }

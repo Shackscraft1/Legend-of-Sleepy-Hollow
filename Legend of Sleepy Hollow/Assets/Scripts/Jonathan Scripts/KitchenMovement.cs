@@ -30,6 +30,7 @@ public class KitchenMovement : NetworkBehaviour
     private readonly NetworkVariable<float> replicatedPitch = new();
     private KitchenTimer timer;
     private Rigidbody body;
+    private CameraMouseLock cameraInput;
     private Animator visibleModel;
     private Transform grip;
     private Vector3 viewPumpPosition;
@@ -48,6 +49,7 @@ public class KitchenMovement : NetworkBehaviour
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
+        cameraInput = cameraTransform.GetComponent<CameraMouseLock>();
         viewPumpPosition = pump.localPosition;
         viewPumpRotation = AimPump(Vector3.forward * SightDistance - viewPumpPosition, Vector3.up);
         viewMuzzlePosition = viewPumpPosition + viewPumpRotation * waterGun.MuzzleOffset;
@@ -111,17 +113,10 @@ public class KitchenMovement : NetworkBehaviour
         if (!IsSpawned || !IsOwner || !NetworkManager.IsConnectedClient || NetworkManager.ShutdownInProgress)
             return;
 
-        bool locked = Cursor.lockState == CursorLockMode.Locked;
-        if (locked && Mouse.current != null)
-        {
-            Vector2 delta = Mouse.current.delta.ReadValue() * 0.16f;
-            // Discard invalid pointer samples before they can poison the accumulated view angles.
-            if (float.IsFinite(delta.x) && float.IsFinite(delta.y))
-            {
-                yaw = Mathf.Repeat(yaw + delta.x % 360f, 360f);
-                pitch = Mathf.Clamp(pitch - delta.y, -MaxPitch, MaxPitch);
-            }
-        }
+        bool locked = cameraInput.Locked;
+        Vector2 delta = cameraInput.LookDelta;
+        yaw = Mathf.Repeat(yaw + delta.x, 360f);
+        pitch = Mathf.Clamp(pitch - delta.y, -MaxPitch, MaxPitch);
 
         if (Time.unscaledTime >= nextLookSend
             && (Mathf.Abs(Mathf.DeltaAngle(lastYaw, yaw)) > 0.05f || Mathf.Abs(lastPitch - pitch) > 0.05f))

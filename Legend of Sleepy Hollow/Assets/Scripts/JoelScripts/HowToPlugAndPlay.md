@@ -16,7 +16,7 @@ If the Relay host leaves or drops unexpectedly, the oldest eligible guest takes 
 
 In the overworld, each player enters a cabin and casts a vote. Ties are picked randomly from the cabins with the most votes. Once everyone is ready, a three-second countdown starts before travel. Play ends when every cabin is completed.
 
-Pogo Park uses the main inversion course with two checkpoints. Gravity-reset spikes release you from the ceiling; falls and saw hits return you to your latest checkpoint. 3AM Arcade lasts three minutes; a spotted player caught by a ghost gains a ten-second shield and stays in place.
+Pogo Park uses the main course with two checkpoints. Opening lava, falls and saw hits send you back to the latest checkpoint or start. Later ceiling spikes restore downward gravity. In 3AM Arcade, a capture freezes movement for three seconds, then returns you to spawn with a ten-second shield.
 
 ### Already have your own Unity Netcode connection?
 
@@ -63,27 +63,18 @@ characters, the server gives each one ownership matching that player's `ClientId
 
 ## 4. Give points
 
-Give this machine's local player 10 points:
+Only the server reports a round score. Use the stable roster player ID, not a network client ID. The same whole-number score drives both the private display and the final award:
 
 ```csharp
-PlayerRoster.AddLocalPoints(10);
+PlayerRoster.Local.ReportRound(playerId, points);              // Preview, not credited.
+PlayerRoster.Local.ReportRound(playerId, points, final: true); // Credit once.
 ```
 
-Or have the host give a specific player 10 points:
-
-```csharp
-PlayerRoster.AddPoints(playerId, 10);
-```
-
-`playerId` is the `PlayerId` from their roster data.
-Report each award once, not once on every computer.
+Pass `PlayerRoster.RoundStat.Machines`, `Fires` or `Corners` and the player's count for non-race rounds. Each player sees their own progress. Arcade counts finished machines they helped repair; the score also includes their share of unfinished work. Fire and multiplayer repair scores are projections until the timer or round ends.
 
 Each player earns **0–100 raw points per round**. A race finisher earns 100; a DNF earns the rounded percentage reached, capped at 99. Maze awards 25 per corner. Kitchen Fighters and multiplayer 3AM Arcade compare fires extinguished or repair work with the best performance in that group: 8 out of 10 earns 80, ties earn equal points, and no work earns zero. Solo Arcade measures progress against all machines.
 
-Pass whole points, not fractions, to `AddPoints`. The overworld balances Mortals and Ghosts before voting. If the party is odd, the smaller team's contributions count twice toward **team totals only**. The handoff applies this bonus once, after combining the groups. Do not multiply personal scores.
-
-A computer that has just joined can score a second or two later than the rest.
-If the Console says `not on roster yet`, wait a moment and try that award again.
+The overworld balances Mortals and Ghosts before voting. If the party is odd, the smaller team's contributions count twice toward **team totals only**. The handoff applies this bonus once, after combining the groups. Do not multiply personal scores.
 
 The roster carries these scores back to the overworld automatically.
 
@@ -128,6 +119,4 @@ each computer that needs the data; publishing does not send a network message.
 If the shared roster already exists, the bridge copies it automatically.
 That copy includes empty seats and has no `ClientId`; it is not a spawn list.
 
-The bridge does not send scores back to the overworld. That handoff is not
-built yet. For working shared score updates, keep the shared session and use
-`PlayerRoster.AddPoints` instead.
+The bridge does not send scores back to the overworld. Use the shared session and report scores on its host with `PlayerRoster.Local.ReportRound`.

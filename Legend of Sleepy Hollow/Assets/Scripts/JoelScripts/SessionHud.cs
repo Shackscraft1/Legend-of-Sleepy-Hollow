@@ -143,12 +143,46 @@ public class SessionHud : MonoBehaviour
         return text;
     }
 
+    TextMeshProUGUI _roundScore;
+
+    void ShowRoundScore(PlayerRoster.RoundStat stat, int count, int points, bool final)
+    {
+        if (_roundScore == null)
+        {
+            var panel = new GameObject("Personal round score", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)panel.transform;
+            rect.SetParent(_statusText.canvas.transform, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+            rect.anchoredPosition = new Vector2(24f, 24f);
+            rect.sizeDelta = new Vector2(332f, 92f);
+            Image image = panel.GetComponent<Image>();
+            image.color = new Color32(16, 19, 32, 222);
+            image.raycastTarget = false;
+            _roundScore = AddInputText(rect, "Your result");
+            _roundScore.fontSize = 28f;
+            _roundScore.enableAutoSizing = true;
+            _roundScore.fontSizeMin = 18f;
+            _roundScore.fontSizeMax = 28f;
+        }
+        _roundScore.color = final ? new Color32(255, 222, 145, 255) : Color.white;
+        string format = stat switch
+        {
+            PlayerRoster.RoundStat.Machines => final ? "Machines repaired: {0}\nEarned: {1} / 100 pts" : "Machines repaired: {0}\nProjected: {1} / 100 pts",
+            PlayerRoster.RoundStat.Fires => final ? "Fires out: {0}\nEarned: {1} / 100 pts" : "Fires out: {0}\nProjected: {1} / 100 pts",
+            PlayerRoster.RoundStat.Corners => final ? "Corners: {0} / 4\nEarned: {1} / 100 pts" : "Corners: {0} / 4\nYour score: {1} / 100 pts",
+            _ => final ? "Best progress: {1}%\nEarned: {1} / 100 pts" : "Best progress: {1}%\nYour score: {1} / 100 pts"
+        };
+        _roundScore.SetText(format, count, points);
+    }
+
     void OnEnable()
     {
         _hostButton.onClick.AddListener(HandleHostClicked);
         _clientButton.onClick.AddListener(HandleClientClicked);
         _disconnectButton.onClick.AddListener(HandleDisconnectClicked);
         if (HasReturnButton) _returnButton.onClick.AddListener(HandleReturnClicked);
+        if (gameObject.scene.name != _overworldSceneName)
+            PlayerRoster.RoundScoreChanged += ShowRoundScore;
         if (_sessionPanel != null)
         {
             _relayHostButton.onClick.AddListener(HandleRelayHostClicked);
@@ -167,6 +201,7 @@ public class SessionHud : MonoBehaviour
         _clientButton.onClick.RemoveListener(HandleClientClicked);
         _disconnectButton.onClick.RemoveListener(HandleDisconnectClicked);
         if (HasReturnButton) _returnButton.onClick.RemoveListener(HandleReturnClicked);
+        PlayerRoster.RoundScoreChanged -= ShowRoundScore;
         if (_sessionPanel != null)
         {
             _relayHostButton.onClick.RemoveListener(HandleRelayHostClicked);
@@ -263,6 +298,7 @@ public class SessionHud : MonoBehaviour
         bool showCode = state.connected && !travelling && manager != null && manager.IsHost && !string.IsNullOrEmpty(relayCode);
         _copyCodeButton.gameObject.SetActive(showCode);
         if (showCode) _copyCodeLabel.text = $"Copy code: {relayCode}";
+        if (!state.connected && _roundScore != null) Destroy(_roundScore.transform.parent.gameObject);
         _sessionPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
             showDebug ? 252f : showCode && canReturn ? 208f : _compactHeight);
 

@@ -191,7 +191,7 @@ public class ArcadeMachine : NetworkBehaviour
         }
     }
 
-    internal void AddRepairShares(Dictionary<int, float> shares)
+    internal void AddRepairShares(Dictionary<int, float> shares, Dictionary<int, int> repaired)
     {
         if (repairProgress.Value <= 0f || progressAtLastPress <= 0f) return;
         float scale = repairProgress.Value / (progressAtLastPress * RequiredRepair);
@@ -199,6 +199,11 @@ public class ArcadeMachine : NetworkBehaviour
         {
             shares.TryGetValue(contribution.Key, out float previous);
             shares[contribution.Key] = previous + contribution.Value * scale;
+            if (AlreadyFixed && contribution.Value > 0f)
+            {
+                repaired.TryGetValue(contribution.Key, out int count);
+                repaired[contribution.Key] = count + 1;
+            }
         }
     }
 

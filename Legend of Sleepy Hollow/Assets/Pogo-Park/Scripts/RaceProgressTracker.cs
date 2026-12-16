@@ -203,6 +203,8 @@ public class RaceProgressTracker : MonoBehaviour
             progress.FinishTime = previous.FinishTime;
         }
 
+        progress.Points = progress.HasFinished ? 100 : PlayerRoster.DnfPoints(progress.Progress / 100f);
+        PlayerRoster.Local.ReportRound(progress.PlayerId, progress.Points);
         _roundPlayers[progress.PlayerId] = progress;
         return progress;
     }
@@ -233,10 +235,8 @@ public class RaceProgressTracker : MonoBehaviour
         {
             PlayerProgress player = results[i];
             anyPlayerFinished |= player.HasFinished;
-            player.Points = player.HasFinished ? 100 : PlayerRoster.DnfPoints(player.Progress / 100f);
-
             if (player.PlayerId >= 0)
-                PlayerRoster.AddPoints(player.PlayerId, player.Points);
+                PlayerRoster.Local.ReportRound(player.PlayerId, player.Points, final: true);
             else
                 Debug.LogWarning($"Pogo Park could not award points: client {player.ClientId} has no roster seat.", this);
 
@@ -260,6 +260,7 @@ public class RaceProgressTracker : MonoBehaviour
     internal void ResetRound()
     {
         _roundPlayers.Clear();
+        PlayerRoster.Local?.ResetScores();
         _rankedPlayers.Clear();
         _nextProgressTime = 0f;
         _finishedPlayers = 0;

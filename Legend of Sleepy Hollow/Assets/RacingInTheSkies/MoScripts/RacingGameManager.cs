@@ -20,6 +20,7 @@ public class RacingGameManager : NetworkBehaviour
         public PlaneController Plane;
         public Vector3 LastPosition;
         public float BestProgress;
+        public int LastPreview = -1;
         public int Score = PlaneController.Racing;
     }
 
@@ -156,7 +157,15 @@ public class RacingGameManager : NetworkBehaviour
             if (!expired && finishLine.CrossedForward(racer.LastPosition, position))
                 SetResult(entry.Key, racer, 100);
             else
+            {
                 racing = true;
+                int points = PlayerRoster.DnfPoints(racer.BestProgress);
+                if (points != racer.LastPreview)
+                {
+                    racer.LastPreview = points;
+                    PlayerRoster.Local.ReportRound(entry.Key, points);
+                }
+            }
 
             racer.LastPosition = position;
         }
@@ -218,7 +227,7 @@ public class RacingGameManager : NetworkBehaviour
         racer.Score = score;
         if (racer.Plane != null && racer.Plane.IsSpawned)
             racer.Plane.SetResult(score);
-        PlayerRoster.AddPoints(playerId, score);
+        PlayerRoster.Local.ReportRound(playerId, score, final: true);
     }
 
     void SetPhase(Phase next, double endsAt)

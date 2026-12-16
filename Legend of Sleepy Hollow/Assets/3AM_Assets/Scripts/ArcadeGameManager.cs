@@ -55,6 +55,8 @@ public class ArcadeGameManager : NetworkBehaviour
 
     private HashSet<ulong> spawnedPlayers = new HashSet<ulong>();
     private readonly Dictionary<int, float> repairShares = new();
+    private readonly Dictionary<int, int> repaired = new();
+    private float nextScoreUpdate;
     internal ArcadeMachine[] Machines { get; private set; }
 
     private NetworkVariable<int> totalMachines = new NetworkVariable<int>(0);
@@ -137,6 +139,11 @@ public class ArcadeGameManager : NetworkBehaviour
                 if (remainingTime <= 0f)
                 {
                     FinishRound(false);
+                }
+                else if (Time.time >= nextScoreUpdate)
+                {
+                    nextScoreUpdate = Time.time + 0.25f;
+                    PublishScores(false);
                 }
             }
         }
@@ -341,14 +348,24 @@ public class ArcadeGameManager : NetworkBehaviour
 
         gameWon.Value = won;
         gameEnded.Value = true;
+        PublishScores(true);
+    }
+
+    private void PublishScores(bool final)
+    {
 
         if (totalMachines.Value == 0)
         {
             return;
         }
 
+        repairShares.Clear();
+        repaired.Clear();
+        foreach (ulong clientId in spawnedPlayers)
+            if (PlayerRoster.Local.FindByClientId(clientId) is { } player)
+                repairShares[player.PlayerId] = 0f;
         foreach (ArcadeMachine machine in Machines)
-            machine.AddRepairShares(repairShares);
+            machine.AddRepairShares(repairShares, repaired);
 
         // Solo has a fixed objective. In a contest, compare surviving repair
         // work (including partial machines) with the best player's contribution.
@@ -363,10 +380,8 @@ public class ArcadeGameManager : NetworkBehaviour
         foreach (var contribution in repairShares)
         {
             int points = PlayerRoster.ProgressPoints(contribution.Value, target);
-            if (points > 0)
-            {
-                PlayerRoster.AddPoints(contribution.Key, points);
-            }
+            repaired.TryGetValue(contribution.Key, out int count);
+            PlayerRoster.Local.ReportRound(contribution.Key, points, PlayerRoster.RoundStat.Machines, count, final);
         }
     }
 
