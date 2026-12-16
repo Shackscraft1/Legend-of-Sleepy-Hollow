@@ -15,6 +15,7 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
 
     readonly Dictionary<ulong, SpringPlayerPosition> _clientSlots = new();
     readonly Dictionary<int, (int order, Vector3 position)> _checkpoints = new(SpawnPointCount);
+    readonly Dictionary<ulong, (int order, Vector3 position)> _directCheckpoints = new(SpawnPointCount);
     Vector3? _courseStart;
     bool _spawnLocked;
     int _nextSlotIndex = 1;
@@ -138,9 +139,11 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
 
     void HandleClientDisconnected(ulong clientId)
     {
+        _directCheckpoints.Remove(clientId);
         if (clientId == NetworkManager.ServerClientId)
         {
             _clientSlots.Clear();
+            _directCheckpoints.Clear();
             _nextSlotIndex = 1;
             AssignSlot(NetworkManager.ServerClientId, SpringPlayerPosition.Player1);
             return;
@@ -155,23 +158,42 @@ public class SpringPlayerSpawnPositionHandler : MonoBehaviour
         _spawnLocked = false;
         _courseStart = start;
         _checkpoints.Clear();
+        _directCheckpoints.Clear();
     }
 
     internal void LockSpawns() => _spawnLocked = true;
 
+    bool IsDirectSession => OverworldSessionHandoff.Local is not { } handoff || handoff.Manager != _networkManager;
+
     internal void ReachCheckpoint(ulong clientId, int order, Vector3 position)
     {
-        var seat = PlayerRoster.Local?.FindByClientId(clientId);
-        if (seat.HasValue && (!_checkpoints.TryGetValue(seat.Value.PlayerId, out var saved) || order > saved.order))
-            _checkpoints[seat.Value.PlayerId] = (order, position);
+        if (PlayerRoster.Local is { } roster)
+        {
+            var seat = roster.FindByClientId(clientId);
+            if (seat.HasValue && (!_checkpoints.TryGetValue(seat.Value.PlayerId, out var saved) || order > saved.order))
+                _checkpoints[seat.Value.PlayerId] = (order, position);
+        }
+        else if (IsDirectSession &&
+                 (!_directCheckpoints.TryGetValue(clientId, out var direct) || order > direct.order))
+        {
+            _directCheckpoints[clientId] = (order, position);
+        }
     }
 
     internal bool TryGetCheckpoint(ulong clientId, out Vector3 position)
     {
-        var seat = PlayerRoster.Local?.FindByClientId(clientId);
-        if (seat.HasValue && _checkpoints.TryGetValue(seat.Value.PlayerId, out var saved))
+        if (PlayerRoster.Local is { } roster)
         {
-            position = saved.position;
+            var seat = roster.FindByClientId(clientId);
+            if (seat.HasValue && _checkpoints.TryGetValue(seat.Value.PlayerId, out var saved))
+            {
+                position = saved.position;
+                return true;
+            }
+        }
+        else if (IsDirectSession && _directCheckpoints.TryGetValue(clientId, out var direct))
+        {
+            position = direct.position;
             return true;
         }
         position = default;

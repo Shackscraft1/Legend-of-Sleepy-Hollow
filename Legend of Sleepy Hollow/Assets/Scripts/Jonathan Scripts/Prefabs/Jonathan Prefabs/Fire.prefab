@@ -4903,6 +4903,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Flame_KF
   ShowTopMostFoldoutHeaderGroup: 1
   relightDelay: 3
+  steamMaterial: {fileID: 2100000, guid: b871b28fc230450d8d0673f05dbb2e2c, type: 2}
 --- !u!82 &5185022596709901488
 AudioSource:
   m_ObjectHideFlags: 0

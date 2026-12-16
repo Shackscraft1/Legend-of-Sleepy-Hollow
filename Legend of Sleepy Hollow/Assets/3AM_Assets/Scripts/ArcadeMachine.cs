@@ -17,9 +17,11 @@ public class ArcadeMachine : NetworkBehaviour
     [SerializeField] private GameObject activeArcade;
 
     [Header("Repair Properties")]
-    private float requiredRepair = 5f;
-    private float repairAmount = 0.2f;
-    private float repairReduction = 0.1f;
+    internal const float RequiredRepair = 5f;
+    private const float RepairAmount = 0.2f;
+    private const float MinimumRepairTime = 5f;
+    private const float StallDelay = 0.5f;
+    private const float RepairReduction = 0.1f;
     private float lastRepairPress;
     private float repairStartTime;
     private readonly Dictionary<int, float> repairContributions = new();
@@ -27,8 +29,10 @@ public class ArcadeMachine : NetworkBehaviour
     private float progressAtLastPress;
 
     private NetworkVariable<float> repairProgress = new NetworkVariable<float>(0f);
+    private readonly NetworkVariable<bool> repairStalled = new(false);
 
     public float RepairProgress => repairProgress.Value;
+    internal bool RepairStalled => repairStalled.Value;
 
     [Header("Monster Spawn Properties")]
     public float spawnTimer = 30f;
@@ -76,9 +80,10 @@ public class ArcadeMachine : NetworkBehaviour
             return;
         }
 
-        if (repairProgress.Value > 0f && Time.time - lastRepairPress > 0.5f)
+        if (repairProgress.Value > 0f && Time.time - lastRepairPress > StallDelay)
         {
-            repairProgress.Value = Mathf.Max(0f, repairProgress.Value - repairReduction * Time.deltaTime);
+            repairProgress.Value = Mathf.Max(0f, repairProgress.Value - RepairReduction * Time.deltaTime);
+            repairStalled.Value = repairProgress.Value > 0f;
         }
 
         spawnTimer -= Time.deltaTime;
@@ -123,17 +128,22 @@ public class ArcadeMachine : NetworkBehaviour
             return;
         }
 
-        if (repairProgress.Value <= 0f || Time.time - lastRepairPress > 0.5f)
+        float progress = repairProgress.Value;
+        if (progress <= 0f)
         {
             repairStartTime = Time.time;
         }
-
         lastRepairPress = Time.time;
+        repairStalled.Value = false;
 
-        float repairTime = Time.time - repairStartTime;
-        float progress = repairProgress.Value;
-        float limit = repairTime < 5f ? requiredRepair - 0.01f : requiredRepair;
-        float newProgress = Mathf.Min(progress + repairAmount, limit);
+        // Pace visible, credited work itself instead of filling the bar before a machine can finish.
+        float elapsed = Time.time - repairStartTime;
+        float limit = Mathf.Lerp(RepairAmount, RequiredRepair, elapsed / MinimumRepairTime);
+        float newProgress = Mathf.Min(progress + RepairAmount, limit);
+        if (elapsed >= MinimumRepairTime && Mathf.Approximately(newProgress, RequiredRepair))
+        {
+            newProgress = RequiredRepair;
+        }
 
         if (progress <= 0f)
         {
@@ -159,19 +169,17 @@ public class ArcadeMachine : NetworkBehaviour
         progressAtLastPress = newProgress;
         repairProgress.Value = newProgress;
 
-        if (repairProgress.Value >= requiredRepair && repairTime >= 5f)
+        if (newProgress >= RequiredRepair)
         {
             machineFixed.Value = true;
-            gameManager.RecordMachineRepair(repairContributions, requiredRepair);
-            repairContributions.Clear();
-            contributingPlayerIds.Clear();
+            gameManager.RecordMachineRepair();
         }
     }
 
-    internal void AddPartialRepairShares(Dictionary<int, float> shares)
+    internal void AddRepairShares(Dictionary<int, float> shares)
     {
-        if (AlreadyFixed || repairProgress.Value <= 0f || progressAtLastPress <= 0f) return;
-        float scale = repairProgress.Value / (progressAtLastPress * requiredRepair);
+        if (repairProgress.Value <= 0f || progressAtLastPress <= 0f) return;
+        float scale = repairProgress.Value / (progressAtLastPress * RequiredRepair);
         foreach (var contribution in repairContributions)
         {
             shares.TryGetValue(contribution.Key, out float previous);

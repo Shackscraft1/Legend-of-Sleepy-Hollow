@@ -2993,6 +2993,7 @@ Transform:
   - {fileID: 1084728483}
   - {fileID: 574021674}
   - {fileID: 1669386435}
+  - {fileID: 1900010001}
   m_Father: {fileID: 839466335}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1084728482
@@ -4136,9 +4137,9 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 1.05
-  far clip plane: 997.9
-  field of view: 40.5
+  near clip plane: 0.065
+  far clip plane: 90
+  field of view: 65
   orthographic: 0
   orthographic size: 5
   m_Depth: -1
@@ -4188,14 +4189,14 @@ MonoBehaviour:
   IgnoreTimeScale: 0
   WorldUpOverride: {fileID: 0}
   ChannelMask: -1
-  UpdateMethod: 2
+  UpdateMethod: 1
   BlendUpdateMethod: 1
   LensModeOverride:
     Enabled: 0
     DefaultMode: 2
   DefaultBlend:
-    Style: 1
-    Time: 2
+    Style: 0
+    Time: 0
     CustomCurve:
       serializedVersion: 2
       m_Curve: []
@@ -6882,6 +6883,613 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 454bd12c552e6f74499229e0478ef71e, type: 3}
+--- !u!1 &1900010000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900010001}
+  m_Layer: 0
+  m_Name: Countertop Details
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900010001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900010000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1900010011}
+  - {fileID: 1900010013}
+  - {fileID: 1900010015}
+  - {fileID: 1900010017}
+  - {fileID: 1900010019}
+  - {fileID: 1900010021}
+  - {fileID: 1900010023}
+  - {fileID: 1900010025}
+  - {fileID: 1900010027}
+  - {fileID: 1900010029}
+  - {fileID: 1900010031}
+  - {fileID: 1900010033}
+  m_Father: {fileID: 1066990736}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1900010010
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 2215494702916271820, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_Name
+      value: Pizza Prep
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.11
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.903
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 5.73
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.62
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.62
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.62
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.15643447
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.98768834
+      objectReference: {fileID: 0}
+    - target: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -18
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+--- !u!4 &1900010011 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1966274773925917903, guid: 260d214baf9134a52a19b6a3b56ef2d0, type: 3}
+  m_PrefabInstance: {fileID: 1900010010}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010012
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Pizza Counter Cup
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.33
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 5.94
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.2
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010013 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010012}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010014
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 7691914476607577111, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_Name
+      value: Mixing Bowl
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -5.71
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.76
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.76
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.76
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+--- !u!4 &1900010015 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+  m_PrefabInstance: {fileID: 1900010014}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010016
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Mixing Counter Cup
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.31
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -5.92
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.05
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010017 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010016}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010018
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 7691914476607577111, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_Name
+      value: Pass Bowl
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 5.72
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.18
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.72
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.72
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.72
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+--- !u!4 &1900010019 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+  m_PrefabInstance: {fileID: 1900010018}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010020
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Pass Cup
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 5.86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.27
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.2
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010021 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010020}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010022
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Prep Cup A
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -5.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.18
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.23
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.23
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.23
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010023 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010022}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010024
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Prep Cup B
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -5.92
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.23
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.23
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.23
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010025 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010024}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010026
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Pantry Cup A
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.28
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 14.72
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.1
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010027 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010026}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010028
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 7691914476607577111, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_Name
+      value: Pantry Bowl
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.13
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 14.52
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.82
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.82
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.82
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+--- !u!4 &1900010029 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+  m_PrefabInstance: {fileID: 1900010028}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010030
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 7691914476607577111, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_Name
+      value: Service Bowl
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 14.59
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.06
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.85
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.85
+      objectReference: {fileID: 0}
+    - target: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.85
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+--- !u!4 &1900010031 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6282670414509433091, guid: dff5a5fa800ad4783aa2b1beba40baea, type: 3}
+  m_PrefabInstance: {fileID: 1900010030}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1900010032
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1900010001}
+    m_Modifications:
+    - target: {fileID: 4017825794776875053, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_Name
+      value: Service Cup
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 14.81
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.902
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.32
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.14
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.14
+      objectReference: {fileID: 0}
+    - target: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.14
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+--- !u!4 &1900010033 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4923471812400502799, guid: 14a205c0348e541859c32a66f004f2c8, type: 3}
+  m_PrefabInstance: {fileID: 1900010032}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

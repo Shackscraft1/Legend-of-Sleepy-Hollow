@@ -27,6 +27,8 @@ public class RaceProgressTracker : MonoBehaviour
     Vector2[] _routePoints = System.Array.Empty<Vector2>();
     float[] _routeDistances = System.Array.Empty<float>();
     float _routeLength;
+    (Vector2[] points, float[] distances, float length) _primaryRoute;
+    (Vector2[] points, float[] distances, float length) _straightRoute;
 
     public struct PlayerProgress : INetworkSerializable
     {
@@ -84,7 +86,8 @@ public class RaceProgressTracker : MonoBehaviour
         if (_pointsEventScript == null)
             _pointsEventScript = FindFirstObjectByType<PointsEventScript>();
 
-        RebuildRoute();
+        _primaryRoute = BuildRoute();
+        (_routePoints, _routeDistances, _routeLength) = _primaryRoute;
     }
 
     void OnEnable()
@@ -265,14 +268,16 @@ public class RaceProgressTracker : MonoBehaviour
             Debug.Log(BuildFinalResults(), this);
     }
 
-    internal void SelectRoute(Vector3? start, Vector3? finish)
+    internal void PrepareStraightRoute(Vector3 start, Vector3 finish) => _straightRoute = BuildRoute(start, finish);
+
+    internal void SelectRoute(bool straight)
     {
         _roundPlayers.Clear();
         _rankedPlayers.Clear();
-        RebuildRoute(start, finish);
+        (_routePoints, _routeDistances, _routeLength) = straight ? _straightRoute : _primaryRoute;
     }
 
-    void RebuildRoute(Vector3? start = null, Vector3? finish = null)
+    (Vector2[] points, float[] distances, float length) BuildRoute(Vector3? start = null, Vector3? finish = null)
     {
         List<Vector2> points = new();
 
@@ -295,25 +300,22 @@ public class RaceProgressTracker : MonoBehaviour
         else if (_finishPoint != null)
             AddRoutePoint(points, _finishPoint.position);
 
-        _routePoints = points.ToArray();
-        _routeDistances = new float[_routePoints.Length];
-        _routeLength = 0f;
-
-        for (int i = 1; i < _routePoints.Length; i++)
+        Vector2[] routePoints = points.ToArray();
+        float[] distances = new float[routePoints.Length];
+        float length = 0f;
+        for (int i = 1; i < routePoints.Length; i++)
         {
-            _routeLength += Vector2.Distance(
-                _routePoints[i - 1],
-                _routePoints[i]);
-
-            _routeDistances[i] = _routeLength;
+            length += Vector2.Distance(routePoints[i - 1], routePoints[i]);
+            distances[i] = length;
         }
 
-        if (_routeLength <= Mathf.Epsilon)
+        if (length <= Mathf.Epsilon)
         {
             Debug.LogError(
                 "RaceProgressTracker needs Spawn Point, Finish Point, and a route with non-zero length in the XY plane.",
                 this);
         }
+        return (routePoints, distances, length);
     }
 
     static void AddRoutePoint(List<Vector2> points, Vector3 position)

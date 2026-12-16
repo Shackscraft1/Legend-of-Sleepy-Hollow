@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 2100000, guid: 395a607dddb5fe34ebb70850f11e0187, type: 2}
+  m_SkyboxMaterial: {fileID: 2100000, guid: c1cc8ea27be54e63b45da3790e1330c4, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -11014,6 +11014,8 @@ MonoBehaviour:
   - {x: 0, y: -46, z: 50}
   - {x: 0, y: -14, z: 38}
   - {x: 1, y: -14, z: 0}
+  checkpointDeck: {x: 1.5, y: -50.4, z: 50}
+  checkpointMaterial: {fileID: 2100000, guid: 255829aea5fd519409c0af14fbd50d4d, type: 2}
 --- !u!4 &862389798
 Transform:
   m_ObjectHideFlags: 0
@@ -16387,6 +16389,8 @@ MonoBehaviour:
   - {x: 156, y: -9, z: -5}
   - {x: 137, y: 2, z: -5}
   - {x: 48, y: 2, z: -5}
+  checkpointDeck: {x: 122.5, y: 0.45, z: -5.5}
+  checkpointMaterial: {fileID: 2100000, guid: 255829aea5fd519409c0af14fbd50d4d, type: 2}
 --- !u!4 &1311671344
 Transform:
   m_ObjectHideFlags: 0

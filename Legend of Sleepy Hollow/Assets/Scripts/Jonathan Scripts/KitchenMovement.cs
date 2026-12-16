@@ -2,199 +2,224 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/*
- * This is a modified version of TestServerMovementPlayer which is Demo 06's server-authoritative counterpart to
- * Demo 05 and is reused as the player in Demo 07. 
- */
-
+[DefaultExecutionOrder(-50)]
 public class KitchenMovement : NetworkBehaviour
 {
-    [SerializeField] WaterGun_KF waterMortalGun;
-    [SerializeField] WaterGun_KF waterGhostGun;
-    [SerializeField] private GameObject cinemachineCamera;
+    private static readonly int SpeedParameter = Animator.StringToHash("Speed");
+    private static readonly Vector3 EyeOffset = Vector3.up * 0.7f;
+    private const byte Mortal = 1;
+    private const byte Ghost = 2;
+    private const float MaxPitch = 65f;
+
+    [SerializeField] private WaterGun_KF waterGun;
     [SerializeField] private Transform cameraTransform;
-    [SerializeField] private Animator animator;
-    [SerializeField] private Animator ghostAnimator;
-    [SerializeField] private GameObject mortalPrefab;
-    [SerializeField] private GameObject ghostPrefab;
-    [SerializeField] private Transform shoulder;
-    // [SerializeField] AudioClip[] footstepSounds;
-    [SerializeField] AudioSource footstepsAudioSource;
-    [SerializeField] float pitchVariation = 0.2f;
-    private KitchenTimer timer;
-
-
+    [SerializeField] private Animator mortalModel;
+    [SerializeField] private Animator ghostModel;
+    [SerializeField] private Transform mortalGrip;
+    private Transform ghostGrip;
+    [SerializeField] private Transform pump;
+    [SerializeField] private MeshRenderer pumpTank;
+    [SerializeField] private Material mortalTank;
+    [SerializeField] private Material ghostTank;
+    [SerializeField] private AudioSource footstepsAudioSource;
+    [SerializeField] private float pitchVariation = 0.2f;
     public float speed = 5f;
 
-    bool isAudioPlaying;
-
-    private Rigidbody mortalRb;
-    private Rigidbody ghostRb;
-    private WaterGun_KF activeGun;
-
+    private readonly NetworkVariable<byte> faction = new();
+    private readonly NetworkVariable<float> replicatedPitch = new();
+    private KitchenTimer timer;
+    private Rigidbody body;
+    private Animator visibleModel;
+    private Transform grip;
+    private Vector3 lastModelPosition;
     private Vector3 serverMoveDirection;
     private Vector3 lastSentDirection;
-    private bool hasMovementInput;
+    private float yaw;
+    private float pitch;
+    private float serverYaw;
+    private float lastYaw;
+    private float lastPitch;
+    private float nextLookSend;
+
     private void Awake()
     {
+        body = GetComponent<Rigidbody>();
+        ghostGrip = ghostModel.transform.Find("root/torso/arm-right");
         timer = FindAnyObjectByType<KitchenTimer>();
-        mortalRb = mortalPrefab.GetComponent<Rigidbody>();
-        ghostRb = ghostPrefab.GetComponent<Rigidbody>();
     }
 
-    private System.Collections.IEnumerator CheckRosterAfterSpawn()
+    public override void OnNetworkSpawn()
     {
-        var wait = new WaitForSeconds(0.5f);
+        if (IsServer)
+        {
+            body.position = Vector3.up;
+            serverYaw = body.rotation.eulerAngles.y;
+            StartCoroutine(AssignFaction());
+        }
+
+        yaw = lastYaw = transform.eulerAngles.y;
+        cameraTransform.gameObject.SetActive(IsOwner);
+        faction.OnValueChanged += ApplyFaction;
+        ApplyFaction(0, faction.Value);
+        UpdateOwnerCamera();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        faction.OnValueChanged -= ApplyFaction;
+        cameraTransform.gameObject.SetActive(false);
+        footstepsAudioSource.Stop();
+    }
+
+    private System.Collections.IEnumerator AssignFaction()
+    {
+        var wait = new WaitForSeconds(0.25f);
         while (IsSpawned)
         {
             var player = PlayerRoster.Local?.FindByClientId(OwnerClientId);
             if (player.HasValue)
             {
-                bool isGhost = player.Value.Team == GameTeam.Ghost;
-                activeGun = isGhost ? waterGhostGun : waterMortalGun;
-                mortalPrefab.SetActive(!isGhost);
-                ghostPrefab.SetActive(isGhost);
-                if (IsServer && timer != null)
-                    timer.RegisterPlayer(player.Value.PlayerId);
+                faction.Value = player.Value.Team == GameTeam.Ghost ? Ghost : Mortal;
+                timer.RegisterPlayer(player.Value.PlayerId);
                 yield break;
             }
             yield return wait;
         }
     }
 
-    public override void OnNetworkSpawn()
+    private void ApplyFaction(byte previous, byte current)
     {
-        name = $"Server Movement Player {OwnerClientId}";
-
-        if (IsServer)
-            transform.position = Vector3.zero;
-
-        if (cinemachineCamera != null)
-            cinemachineCamera.SetActive(IsOwner);
-
-        lastSentDirection = Vector3.zero;
-        StartCoroutine(CheckRosterAfterSpawn());
+        bool showWorldModel = !IsOwner && current != 0;
+        mortalModel.gameObject.SetActive(showWorldModel && current == Mortal);
+        ghostModel.gameObject.SetActive(showWorldModel && current == Ghost);
+        visibleModel = showWorldModel ? (current == Ghost ? ghostModel : mortalModel) : null;
+        lastModelPosition = transform.position;
+        grip = current == Ghost ? ghostGrip : mortalGrip;
+        pumpTank.sharedMaterial = current == Ghost ? ghostTank : mortalTank;
+        pump.gameObject.SetActive(current != 0);
     }
 
-    public override void OnNetworkDespawn()
+    private void Update()
     {
-        Debug.Log($"[ServerMovement] {name} despawned | ownerClientId={OwnerClientId}");
-    }
-
-    void Update()
-    {
-        if (!IsSpawned || !IsOwner || Keyboard.current == null || timer == null)
+        if (!IsSpawned || !IsOwner || !NetworkManager.IsConnectedClient || NetworkManager.ShutdownInProgress)
             return;
 
-        bool roundActive = timer.RoundActive;
-        if (activeGun != null)
-            activeGun.SetTriggerHeld(roundActive && Keyboard.current.eKey.isPressed);
-        if (!roundActive)
-            return;
-
-        float horizontalDirection = 0f;
-        float verticalDirection = 0f;
-        if (Keyboard.current.aKey.isPressed) horizontalDirection -= 1f;
-        if (Keyboard.current.dKey.isPressed) horizontalDirection += 1f;
-        if (Keyboard.current.sKey.isPressed) verticalDirection -= 1f;
-        if (Keyboard.current.wKey.isPressed) verticalDirection += 1f;
-
-        Vector3 forward = cameraTransform.forward;
-        Vector3 right = cameraTransform.right;
-
-        forward.y = 0f;
-        right.y = 0f;
-
-        forward.Normalize();
-        right.Normalize();
-
-        Vector3 combinedMovement = (forward * verticalDirection + right * horizontalDirection).normalized;
-        if (combinedMovement != lastSentDirection)
+        bool locked = Cursor.lockState == CursorLockMode.Locked;
+        if (locked && Mouse.current != null)
         {
-            lastSentDirection = combinedMovement;
-            MoveIntentRpc(combinedMovement);
+            Vector2 delta = Mouse.current.delta.ReadValue() * 0.16f;
+            yaw = Mathf.Repeat(yaw + delta.x, 360f);
+            pitch = Mathf.Clamp(pitch - delta.y, -MaxPitch, MaxPitch);
+        }
+
+        if (Time.unscaledTime >= nextLookSend
+            && (Mathf.Abs(Mathf.DeltaAngle(lastYaw, yaw)) > 0.05f || Mathf.Abs(lastPitch - pitch) > 0.05f))
+        {
+            nextLookSend = Time.unscaledTime + 1f / 30f;
+            lastYaw = yaw;
+            lastPitch = pitch;
+            AimRpc(yaw, pitch);
+        }
+
+        Keyboard keyboard = Keyboard.current;
+        bool canPlay = locked && faction.Value != 0 && timer.RoundActive && keyboard != null;
+        waterGun.SetTriggerHeld(canPlay && keyboard.eKey.isPressed);
+
+        Vector3 direction = Vector3.zero;
+        if (canPlay)
+        {
+            float horizontal = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
+            float vertical = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
+            direction = Quaternion.Euler(0f, yaw, 0f) * new Vector3(horizontal, 0f, vertical).normalized;
+        }
+
+        if (direction != lastSentDirection)
+        {
+            lastSentDirection = direction;
+            MoveIntentRpc(direction);
         }
     }
-    void LateUpdate()
-    {
-        if (!IsOwner) return;
 
-        UpdateCameraTarget();
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void AimRpc(float heading, float elevation)
+    {
+        if (!float.IsFinite(heading) || !float.IsFinite(elevation))
+            return;
+
+        serverYaw = Mathf.Repeat(heading, 360f);
+        replicatedPitch.Value = Mathf.Clamp(elevation, -MaxPitch, MaxPitch);
     }
 
-    [Rpc(SendTo.Server)]
-    void MoveIntentRpc(Vector3 direction, RpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void MoveIntentRpc(Vector3 direction)
     {
-        if (rpcParams.Receive.SenderClientId != OwnerClientId)
+        if (!timer.RoundActive || faction.Value == 0 || !float.IsFinite(direction.x) || !float.IsFinite(direction.z))
             return;
-        if (timer == null || !timer.RoundActive)
-            return;
-        serverMoveDirection = Vector3.ClampMagnitude(direction, 1f);
-        hasMovementInput = serverMoveDirection != Vector3.zero;
+
+        serverMoveDirection = Vector3.ClampMagnitude(new Vector3(direction.x, 0f, direction.z), 1f);
     }
 
-    void FixedUpdate() 
+    private void FixedUpdate()
     {
         if (!IsSpawned || !IsServer)
             return;
 
-        bool isMoving = timer != null && timer.RoundActive && hasMovementInput;
+        Quaternion rotation = Quaternion.Euler(0f, serverYaw, 0f);
+        if (body.rotation != rotation)
+            body.MoveRotation(rotation);
+        if (timer.RoundActive && serverMoveDirection != Vector3.zero)
+            body.MovePosition(body.position + serverMoveDirection * (speed * Time.fixedDeltaTime));
+    }
 
-        if (animator != null)
-        {
-            animator.SetBool("IsMoving", isMoving);
-        }
+    internal void GetServerAim(out Vector3 origin, out Vector3 forward)
+    {
+        Quaternion look = Quaternion.Euler(replicatedPitch.Value, serverYaw, 0f);
+        forward = look * Vector3.forward;
+        origin = body.position + EyeOffset + forward * 0.55f;
+    }
 
-        if (ghostAnimator != null)
-        {
-            ghostAnimator.SetBool("IsMoving", isMoving);
-        }
-
-        if (!isMoving)
-        {
-            if (isAudioPlaying)
-                StopFootstepsAudio();
+    private void LateUpdate()
+    {
+        if (!IsSpawned)
             return;
-        }
 
-        Vector3 movement = serverMoveDirection * speed * Time.fixedDeltaTime;
+        UpdateOwnerCamera();
+        if (faction.Value == 0)
+            return;
 
-        if (mortalPrefab.activeSelf && mortalRb != null)
-            mortalRb.MovePosition(mortalRb.position + movement);
-
-        if (ghostPrefab.activeSelf && ghostRb != null)
-            ghostRb.MovePosition(ghostRb.position + movement);
-
-        if (!isAudioPlaying)
+        if (IsOwner)
         {
-            PlayFootstepsAudio();
-            isAudioPlaying = true;
+            Vector3 position = cameraTransform.TransformPoint(new Vector3(0.25f, -0.23f, 0.54f));
+            Vector3 sightPoint = cameraTransform.TransformPoint(Vector3.forward * 2.5f);
+            pump.SetPositionAndRotation(position, Quaternion.LookRotation(sightPoint - position, cameraTransform.up));
         }
-    }
-
-
-    void UpdateCameraTarget() // if this isn't here, ghost team won't be able to utilize camera
-    {
-        Transform activeModel = null; 
-        if (ghostPrefab != null && ghostPrefab.activeSelf)
-            activeModel = ghostPrefab.transform;
-        else if (mortalPrefab != null && mortalPrefab.activeSelf)
-            activeModel = mortalPrefab.transform;
-        if (activeModel != null && shoulder != null)
+        else
         {
-            shoulder.position = activeModel.position + activeModel.rotation * new Vector3(1.0f, 0f, 0.5f);
+            Quaternion aim = Quaternion.Euler(replicatedPitch.Value, transform.eulerAngles.y, 0f);
+            pump.SetPositionAndRotation(grip.position, aim);
         }
+
+        Vector3 travel = transform.position - lastModelPosition;
+        lastModelPosition = transform.position;
+        travel.y = 0f;
+        float movementSpeed = travel.magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
+        if (visibleModel != null)
+            visibleModel.SetFloat(SpeedParameter, movementSpeed, 0.1f, Time.deltaTime);
+        if (movementSpeed > 0.2f && timer.RoundActive)
+        {
+            if (!footstepsAudioSource.isPlaying)
+            {
+                footstepsAudioSource.pitch = Random.Range(1 - pitchVariation, 1 + pitchVariation);
+                footstepsAudioSource.Play();
+            }
+        }
+        else if (footstepsAudioSource.isPlaying)
+            footstepsAudioSource.Stop();
     }
 
-    void PlayFootstepsAudio()
+    private void UpdateOwnerCamera()
     {
-        footstepsAudioSource.pitch = Random.Range(1 - pitchVariation, 1 + pitchVariation);
-        footstepsAudioSource.Play();
-    }
-
-    void StopFootstepsAudio()
-    {
-        isAudioPlaying = false;
-        footstepsAudioSource.Stop();
+        if (IsOwner)
+            cameraTransform.SetPositionAndRotation(transform.position + EyeOffset, Quaternion.Euler(pitch, yaw, 0f));
     }
 }

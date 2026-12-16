@@ -34,6 +34,7 @@ public class FinishLineTrigger : MonoBehaviour
 
     internal void ShowResult(int score)
     {
+        if (finishLineText == null) return;
         finishLineText.gameObject.SetActive(score != PlaneController.Racing);
         if (score == PlaneController.Racing)
             return;

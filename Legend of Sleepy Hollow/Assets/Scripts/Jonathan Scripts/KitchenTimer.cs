@@ -25,11 +25,12 @@ public class KitchenTimer : NetworkBehaviour
 
     internal Flame_KF[] Flames { get; private set; }
 
+    private void Awake() => Flames = FindObjectsByType<Flame_KF>(FindObjectsSortMode.None);
+
     public override void OnNetworkSpawn()
     {
         if (IsServer)
         {
-            Flames = FindObjectsByType<Flame_KF>(FindObjectsSortMode.None);
             countdownRemaining = 6f;
             roundRemaining = timer;
             returnRemaining = timerSwitch;

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -22,6 +23,7 @@ public class SkyboundGamemanager : NetworkBehaviour
     public static SkyboundGamemanager Instance { get; private set; }
     internal bool IsGameStarted => raceActive.Value;
     internal bool IsMapReady => course != null;
+    internal SkyboundCourse ActiveCourse => course;
     internal TextMeshProUGUI RankingsText => rankingsText;
 
     private const int RaceSeconds = 180;
@@ -37,6 +39,8 @@ public class SkyboundGamemanager : NetworkBehaviour
     private readonly NetworkVariable<bool> raceActive = new(false);
     private readonly NetworkVariable<FixedString4096Bytes> rankings = new();
     private readonly Dictionary<int, Racer> racers = new();
+    private SkyboundCourse[] courses;
+    private int preparedCount;
     private SkyboundCourse course;
     private Phase phase;
     private int finishCount;
@@ -45,8 +49,27 @@ public class SkyboundGamemanager : NetworkBehaviour
 
     private void Awake()
     {
-        if (Instance == null) Instance = this;
-        else Destroy(gameObject);
+        if (Instance != null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        courses = new SkyboundCourse[maps.Length];
+        Loader.RegisterPreparation(this, () => (float)preparedCount / courses.Length);
+    }
+
+    private IEnumerator Start()
+    {
+        while (preparedCount < courses.Length)
+        {
+            SkyboundCourse next = maps[preparedCount].GetComponent<SkyboundCourse>();
+            next.Initialize(backdropMaterial);
+            courses[preparedCount++] = next;
+            if (preparedCount < courses.Length) yield return null;
+        }
+        Debug.Log($"[SkyboundPreparation] {preparedCount} routes, checkpoints and backdrops ready (frame {Time.frameCount}).", this);
     }
 
     public override void OnDestroy()
@@ -86,13 +109,12 @@ public class SkyboundGamemanager : NetworkBehaviour
         for (int i = 0; i < maps.Length; i++)
             maps[i].SetActive(i == mapIndex);
 
-        course = maps[mapIndex].GetComponent<SkyboundCourse>();
-        course.Initialize(IsClient ? backdropMaterial : null);
+        course = courses[mapIndex];
     }
 
     private void Update()
     {
-        if (!IsSpawned) return;
+        if (!IsSpawned || preparedCount != courses.Length) return;
         // Do not deactivate either map underneath NGO's in-scene spawn pass.
         if (course == null && selectedMapIndex.Value >= 0)
             ApplyMapSelection(selectedMapIndex.Value);

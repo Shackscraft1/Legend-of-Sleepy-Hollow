@@ -1,4 +1,5 @@
 using UnityEngine;
+using TMPro;
 
 public sealed class SkyboundCourse : MonoBehaviour
 {
@@ -11,6 +12,12 @@ public sealed class SkyboundCourse : MonoBehaviour
     }
 
     [SerializeField] private Vector3[] intermediateWaypoints;
+    [SerializeField] private Vector3 checkpointDeck;
+    [SerializeField] private Material checkpointMaterial;
+    private Bounds checkpointZone;
+    internal Vector3 CheckpointSpawn { get; private set; }
+    internal float FallHeight { get; private set; }
+    internal bool ContainsCheckpoint(Vector3 position) => checkpointZone.Contains(position);
     internal SkyboundFinishLine Finish { get; private set; }
     internal SpawnPoints SpawnPoints { get; private set; }
 
@@ -20,37 +27,58 @@ public sealed class SkyboundCourse : MonoBehaviour
 
     internal void Initialize(Material backdropMaterial)
     {
-        if (segments == null)
+        SpawnPoints = GetComponentInChildren<SpawnPoints>(true);
+        Finish = GetComponentInChildren<SkyboundFinishLine>(true);
+        Vector3 start = SpawnPoints.transform.position;
+        var bounds = new Bounds(transform.InverseTransformPoint(start), Vector3.zero);
+        segments = new Segment[intermediateWaypoints.Length + 1];
+        for (int i = 0; i < segments.Length; i++)
         {
-            SpawnPoints = GetComponentInChildren<SpawnPoints>();
-            Finish = GetComponentInChildren<SkyboundFinishLine>();
-            Vector3 start = SpawnPoints.transform.position;
-            segments = new Segment[intermediateWaypoints.Length + 1];
-            for (int i = 0; i < segments.Length; i++)
+            Vector3 localEnd = i < intermediateWaypoints.Length
+                ? intermediateWaypoints[i] : transform.InverseTransformPoint(Finish.transform.position);
+            bounds.Encapsulate(localEnd);
+            Vector3 end = transform.TransformPoint(localEnd);
+            Vector3 delta = end - start;
+            float length = delta.magnitude;
+            segments[i] = new Segment
             {
-                Vector3 end = i < intermediateWaypoints.Length
-                    ? transform.TransformPoint(intermediateWaypoints[i]) : Finish.transform.position;
-                Vector3 delta = end - start;
-                float length = delta.magnitude;
-                segments[i] = new Segment
-                {
-                    Start = start,
-                    Direction = delta / length,
-                    Length = length,
-                    DistanceFromStart = courseLength
-                };
-                courseLength += length;
-                start = end;
-            }
+                Start = start,
+                Direction = delta.normalized,
+                Length = length,
+                DistanceFromStart = courseLength
+            };
+            courseLength += length;
+            start = end;
         }
 
-        if (backdrop == null && backdropMaterial != null)
-        {
-            var bounds = new Bounds(transform.InverseTransformPoint(SpawnPoints.transform.position), Vector3.zero);
-            foreach (Vector3 waypoint in intermediateWaypoints) bounds.Encapsulate(waypoint);
-            bounds.Encapsulate(transform.InverseTransformPoint(Finish.transform.position));
-            backdrop = SkyboundBackdrop.Create(transform, bounds, backdropMaterial);
-        }
+        if (backdropMaterial != null) backdrop = SkyboundBackdrop.Create(transform, bounds, backdropMaterial);
+        FallHeight = transform.TransformPoint(bounds.min).y - 25f;
+        BuildCheckpoint();
+    }
+
+    private void BuildCheckpoint()
+    {
+        var deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        deck.name = "Mid-course checkpoint";
+        deck.transform.SetParent(transform, false);
+        deck.transform.localPosition = checkpointDeck - Vector3.up * 0.25f;
+        deck.transform.localScale = new Vector3(6f, 0.5f, 7f);
+        deck.GetComponent<MeshRenderer>().sharedMaterial = checkpointMaterial;
+
+        Vector3 top = transform.TransformPoint(checkpointDeck);
+        CheckpointSpawn = top + Vector3.up * 1.5f;
+        checkpointZone = new Bounds(top + Vector3.up * 3.5f, new Vector3(7f, 8f, 9f));
+
+        var label = new GameObject("Checkpoint sign", typeof(RectTransform), typeof(TextMeshPro));
+        label.transform.SetParent(transform, false);
+        label.transform.localPosition = checkpointDeck + Vector3.up * 3.6f;
+        label.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+        var text = label.GetComponent<TextMeshPro>();
+        text.text = "CHECKPOINT";
+        text.fontSize = 8;
+        text.alignment = TextAlignmentOptions.Center;
+        text.rectTransform.sizeDelta = new Vector2(7f, 1f);
+        text.color = new Color32(253, 235, 180, 255);
     }
 
     internal float ProgressAt(Vector3 position)

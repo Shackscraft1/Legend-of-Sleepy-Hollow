@@ -49,11 +49,12 @@ public class ArcadeGameManager : NetworkBehaviour
     private int displayedTotalMachines = -1;
     private float remainingTime;
     private int displayedShieldSeconds;
+    private int displayedRecoverySeconds;
     private bool localPlayerSpawned = false;
     private bool returningToOverworld = false;
 
     private HashSet<ulong> spawnedPlayers = new HashSet<ulong>();
-    private readonly Dictionary<int, float> completedRepairShares = new();
+    private readonly Dictionary<int, float> repairShares = new();
     internal ArcadeMachine[] Machines { get; private set; }
 
     private NetworkVariable<int> totalMachines = new NetworkVariable<int>(0);
@@ -99,7 +100,7 @@ public class ArcadeGameManager : NetworkBehaviour
         StopAllCoroutines();
 
         spawnedPlayers.Clear();
-        completedRepairShares.Clear();
+        repairShares.Clear();
 
         localPlayerSpawned = false;
         returningToOverworld = false;
@@ -243,20 +244,25 @@ public class ArcadeGameManager : NetworkBehaviour
         gameLoseTMP.gameObject.SetActive(gameEnded.Value && !gameWon.Value);
     }
 
-    private void UpdateShieldNotice(int seconds)
+    private void UpdateShieldNotice(int seconds, int recoverySeconds = 0)
     {
-        if (seconds == displayedShieldSeconds)
+        if (seconds == displayedShieldSeconds && recoverySeconds == displayedRecoverySeconds)
         {
             return;
         }
 
         displayedShieldSeconds = seconds;
-        if (seconds > 0)
+        displayedRecoverySeconds = recoverySeconds;
+        if (recoverySeconds > 0)
+        {
+            shieldNotice.SetText("CAUGHT! RESPAWNING: {0}s", recoverySeconds);
+        }
+        else if (seconds > 0)
         {
             shieldNotice.SetText("SHIELD ACTIVE: {0}s", seconds);
         }
 
-        shieldNotice.gameObject.SetActive(seconds > 0);
+        shieldNotice.gameObject.SetActive(seconds > 0 || recoverySeconds > 0);
     }
 
     private void UpdateLocalPlayerPresentation()
@@ -274,7 +280,8 @@ public class ArcadeGameManager : NetworkBehaviour
         {
             localPlayerSpawned = true;
             spectateCamera.SetActive(false);
-            UpdateShieldNotice(GameEnded ? 0 : arcadePlayer.ShieldSecondsRemaining);
+            UpdateShieldNotice(GameEnded ? 0 : arcadePlayer.ShieldSecondsRemaining,
+                GameEnded ? 0 : arcadePlayer.RecoverySecondsRemaining);
             return;
         }
 
@@ -311,17 +318,11 @@ public class ArcadeGameManager : NetworkBehaviour
         }
     }
 
-    internal void RecordMachineRepair(Dictionary<int, float> contributions, float requiredRepair)
+    internal void RecordMachineRepair()
     {
         if (!IsServer || !GameStarted || GameEnded)
         {
             return;
-        }
-
-        foreach (var contribution in contributions)
-        {
-            completedRepairShares.TryGetValue(contribution.Key, out float share);
-            completedRepairShares[contribution.Key] = share + contribution.Value / requiredRepair;
         }
 
         fixedMachines.Value++;
@@ -347,9 +348,9 @@ public class ArcadeGameManager : NetworkBehaviour
         }
 
         foreach (ArcadeMachine machine in Machines)
-            machine.AddPartialRepairShares(completedRepairShares);
+            machine.AddRepairShares(repairShares);
 
-        foreach (var contribution in completedRepairShares)
+        foreach (var contribution in repairShares)
         {
             int points = Mathf.Clamp(Mathf.RoundToInt(100f * contribution.Value / totalMachines.Value), 0, 100);
             if (points > 0)

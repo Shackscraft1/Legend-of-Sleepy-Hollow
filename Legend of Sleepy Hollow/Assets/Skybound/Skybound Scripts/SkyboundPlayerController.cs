@@ -18,6 +18,7 @@ public class SkyboundPlayerController : NetworkBehaviour
     float _jumpBufferTimer;
     bool _hasAirLunged;
     bool _isRespawning;
+    bool _checkpointReached;
     Vector3 _bounceVelocity;
     Vector3 _lungeVelocity;
     Transform _cameraTransform;
@@ -44,6 +45,7 @@ public class SkyboundPlayerController : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        _checkpointReached = false;
         _characterController.enabled = IsOwner;
         if (IsOwner)
         {
@@ -115,10 +117,10 @@ public class SkyboundPlayerController : NetworkBehaviour
         _jumpBufferTimer = 0f;
         _hasAirLunged = false;
 
-        Vector3 randomSpawn = SkyboundGamemanager.Instance.GetRandomSpawnPosition();
-
+        var manager = SkyboundGamemanager.Instance;
+        Vector3 spawn = _checkpointReached ? manager.ActiveCourse.CheckpointSpawn : manager.GetRandomSpawnPosition();
         _characterController.enabled = false;
-        transform.position = randomSpawn;
+        transform.position = spawn;
         _characterController.enabled = true;
 
         _isRespawning = false;
@@ -222,6 +224,11 @@ public class SkyboundPlayerController : NetworkBehaviour
         
 
         _characterController.Move(finalMotion * Time.fixedDeltaTime);
+        SkyboundCourse course = SkyboundGamemanager.Instance.ActiveCourse;
+        if (transform.position.y < course.FallHeight)
+            Respawn();
+        else if (!_checkpointReached && course.ContainsCheckpoint(transform.position))
+            _checkpointReached = true;
     }
 
     private Vector3 ReadMoveDirection()

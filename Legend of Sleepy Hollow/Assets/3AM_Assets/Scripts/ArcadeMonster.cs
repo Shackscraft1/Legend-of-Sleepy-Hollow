@@ -83,7 +83,7 @@ public class ArcadeMonster : NetworkBehaviour
 
         monsterAgent.isStopped = false;
 
-        if (targetPlayer != null && !targetPlayer.CanBeCaught)
+        if (targetPlayer != null && !targetPlayer.IsSpawned)
         {
             targetPlayer = null;
 
@@ -111,11 +111,6 @@ public class ArcadeMonster : NetworkBehaviour
 
         foreach (ArcadePlayer player in ArcadePlayer.SpawnedPlayers)
         {
-            if (!player.CanBeCaught)
-            {
-                continue;
-            }
-
             float distance = (transform.position - player.transform.position).sqrMagnitude;
 
             if (distance < closestDistance && CanSeePlayer(player))
@@ -194,9 +189,9 @@ public class ArcadeMonster : NetworkBehaviour
         changeDirectionTimer = 3f;
     }
 
-    private void OnTriggerEnter(Collider other)
+    private void OnTriggerStay(Collider other)
     {
-        if (!IsServer || !IsSpawned || !gameManager.GameStarted || gameManager.GameEnded)
+        if (!IsServer || !IsSpawned || targetPlayer == null || !gameManager.GameStarted || gameManager.GameEnded)
         {
             return;
         }
@@ -204,9 +199,8 @@ public class ArcadeMonster : NetworkBehaviour
         ArcadePlayer player = other.GetComponentInParent<ArcadePlayer>();
 
         // Contact only counts after this monster has spotted and pursued the player.
-        if (player != null && player == targetPlayer && player.CanBeCaught)
+        if (player != null && player == targetPlayer && player.TryCatch())
         {
-            player.ActivateShield();
             targetPlayer = null;
             ChangeDirection();
         }

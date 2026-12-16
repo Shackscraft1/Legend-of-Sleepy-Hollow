@@ -10,12 +10,15 @@ public class WaterGun_KF : NetworkBehaviour
     [SerializeField] LayerMask _pickupLayer;
     private KitchenTimer round;
     private bool localTriggerHeld;
-    private bool serverTriggerHeld;
+    private readonly NetworkVariable<bool> spraying = new();
+    private KitchenMovement movement;
     private float nextTargetCheck;
     private float detectionCosine;
 
     [Header("Misc.")]
     [SerializeField] ParticleSystem waterParticles;
+    [SerializeField] Transform muzzle;
+    [SerializeField] Material sprayMaterial;
     [SerializeField] AudioSource waterAudioSource;
     [SerializeField] AudioClip[] fireSounds;
     [SerializeField] AudioSource fireAudioSource;
@@ -24,19 +27,24 @@ public class WaterGun_KF : NetworkBehaviour
     private void Awake()
     {
         detectionCosine = Mathf.Cos(_detectionAngle * Mathf.Deg2Rad);
+        movement = GetComponent<KitchenMovement>();
+        if (muzzle != null)
+            waterParticles = KitchenParticles.Create(muzzle, "Water Spray", sprayMaterial, true);
     }
 
     public override void OnNetworkSpawn()
     {
         if (IsServer)
             round = FindAnyObjectByType<KitchenTimer>();
+        spraying.OnValueChanged += UpdateWaterEffects;
+        UpdateWaterEffects(false, spraying.Value);
     }
 
     public override void OnNetworkDespawn()
     {
         localTriggerHeld = false;
-        serverTriggerHeld = false;
-        UpdateWaterEffects(false);
+        spraying.OnValueChanged -= UpdateWaterEffects;
+        UpdateWaterEffects(true, false);
     }
 
     internal void SetTriggerHeld(bool held)
@@ -51,23 +59,21 @@ public class WaterGun_KF : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void SetTriggerRpc(bool held)
     {
-        if (held == serverTriggerHeld || (held && (!isActiveAndEnabled || round == null || !round.RoundActive)))
+        if (held == spraying.Value || (held && (!isActiveAndEnabled || round == null || !round.RoundActive)))
             return;
 
-        serverTriggerHeld = held;
+        spraying.Value = held;
         nextTargetCheck = 0f;
-        WaterEffectsRpc(held);
     }
 
     private void FixedUpdate()
     {
-        if (!IsServer || !IsSpawned || !serverTriggerHeld)
+        if (!IsServer || !IsSpawned || !spraying.Value)
             return;
 
         if (!round.RoundActive)
         {
-            serverTriggerHeld = false;
-            WaterEffectsRpc(false);
+            spraying.Value = false;
             return;
         }
 
@@ -84,6 +90,8 @@ public class WaterGun_KF : NetworkBehaviour
     {
         Vector3 origin = transform.position;
         Vector3 forward = transform.forward;
+        if (movement != null)
+            movement.GetServerAim(out origin, out forward);
         float radiusSquared = _detectionRadius * _detectionRadius;
         float closestDistanceSquared = float.PositiveInfinity;
         Flame_KF closest = null;
@@ -117,25 +125,19 @@ public class WaterGun_KF : NetworkBehaviour
     {
         if (fireAudioSource == null || fireSounds.Length == 0)
             return;
-        fireAudioSource.clip = fireSounds[Random.Range(0, fireSounds.Length)];
+        AudioClip clip = fireSounds[Random.Range(0, fireSounds.Length)];
         fireAudioSource.pitch = Random.Range(1 - pitchVariation, 1 + pitchVariation);
-        fireAudioSource.PlayOneShot(fireAudioSource.clip);
+        fireAudioSource.PlayOneShot(clip);
     }
 
-    [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-    private void WaterEffectsRpc(bool playing)
-    {
-        UpdateWaterEffects(playing);
-    }
-
-    private void UpdateWaterEffects(bool playing)
+    private void UpdateWaterEffects(bool previous, bool playing)
     {
         if (playing && !waterParticles.isPlaying)
         {
             waterParticles.Play();
             PlayWaterAudio();
         }
-        else if (!playing && waterParticles.isPlaying)
+        else if (!playing)
         {
             waterParticles.Stop();
             waterAudioSource.Stop();

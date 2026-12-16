@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine.UI;
 using TMPro;
 
@@ -9,6 +10,7 @@ public class ArcadePlayer : NetworkBehaviour
 {
     internal static readonly HashSet<ArcadePlayer> SpawnedPlayers = new();
 
+    private const float RecoveryDuration = 3f;
     private const float ShieldDuration = 10f;
 
     [Header("Player Properties")]
@@ -66,10 +68,15 @@ public class ArcadePlayer : NetworkBehaviour
     private Image flashlightFill;
     private Image repairFill;
     private int displayedFlashlightSeconds = -1;
+    private bool displayedRepairStalled;
 
-    private double ShieldTimeRemaining => shieldUntil.Value - NetworkManager.ServerTime.Time;
-    internal bool CanBeCaught => IsSpawned && ShieldTimeRemaining <= 0d;
-    internal int ShieldSecondsRemaining => Mathf.CeilToInt(Mathf.Clamp((float)ShieldTimeRemaining, 0f, ShieldDuration));
+    private double ServerNow => NetworkManager.ServerTime.Time;
+    private bool IsRecovering => recoveryUntil.Value > 0d;
+    private bool CanBeCaught => IsSpawned && !IsRecovering && shieldUntil.Value <= ServerNow;
+    internal int RecoverySecondsRemaining => IsRecovering
+        ? Mathf.Clamp(Mathf.CeilToInt((float)(recoveryUntil.Value - ServerNow)), 1, (int)RecoveryDuration)
+        : 0;
+    internal int ShieldSecondsRemaining => Mathf.CeilToInt(Mathf.Clamp((float)(shieldUntil.Value - ServerNow), 0f, ShieldDuration));
 
     private Vector2 moveInput;
 
@@ -77,6 +84,12 @@ public class ArcadePlayer : NetworkBehaviour
 
     private NetworkVariable<bool> flashlightActive = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private readonly NetworkVariable<double> shieldUntil = new(0d, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<double> recoveryUntil = new(0d, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
+    private Vector3 originalSpawnPosition;
+    private Quaternion originalSpawnRotation;
+    private bool respawnRequested;
+    private RigidbodyConstraints movementConstraints;
+    private NetworkTransform networkTransform;
 
     private float defaultSpeed = 5f;
     private float messageTimer = 0f;
@@ -90,6 +103,8 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions = new InputSystem_Actions();
 
         playerRigidbody = GetComponent<Rigidbody>();
+        movementConstraints = playerRigidbody.constraints;
+        networkTransform = GetComponent<NetworkTransform>();
 
         playerFlashlight.enabled = false;
     }
@@ -98,6 +113,12 @@ public class ArcadePlayer : NetworkBehaviour
     {
         SpawnedPlayers.Add(this);
         gameManager = FindAnyObjectByType<ArcadeGameManager>();
+        if (IsServer)
+        {
+            originalSpawnPosition = transform.position;
+            originalSpawnRotation = transform.rotation;
+            respawnRequested = false;
+        }
 
         playerCamera.enabled = IsOwner;
 
@@ -118,6 +139,9 @@ public class ArcadePlayer : NetworkBehaviour
         {
             return;
         }
+
+        recoveryUntil.OnValueChanged += UpdateRecoveryMovement;
+        UpdateRecoveryMovement(0d, recoveryUntil.Value);
 
         runMeter.minValue = 0f;
         runMeter.maxValue = maxStamina;
@@ -140,7 +164,7 @@ public class ArcadePlayer : NetworkBehaviour
         arcadeMachineAlreadyFixedTMP.gameObject.SetActive(false);
 
         repairMeter.minValue = 0f;
-        repairMeter.maxValue = 5f;
+        repairMeter.maxValue = ArcadeMachine.RequiredRepair;
         repairMeter.value = 0f;
         repairMeter.wholeNumbers = false;
         repairMeter.interactable = false;
@@ -178,6 +202,9 @@ public class ArcadePlayer : NetworkBehaviour
             return;
         }
 
+        recoveryUntil.OnValueChanged -= UpdateRecoveryMovement;
+        UpdateRecoveryMovement(recoveryUntil.Value, 0d);
+
         inputSystemActions.ArcadePlayer.Move.performed -= OnMove;
         inputSystemActions.ArcadePlayer.Move.canceled -= OnMove;
 
@@ -193,18 +220,67 @@ public class ArcadePlayer : NetworkBehaviour
         inputSystemActions.Disable();
     }
 
-    internal void ActivateShield()
+    internal bool TryCatch()
     {
         if (!IsServer || !CanBeCaught)
+        {
+            return false;
+        }
+
+        recoveryUntil.Value = ServerNow + RecoveryDuration;
+        return true;
+    }
+
+    private void UpdateRecoveryMovement(double previous, double current)
+    {
+        if (current <= 0d)
+        {
+            playerRigidbody.constraints = movementConstraints;
+            return;
+        }
+
+        jump = false;
+        repairingMachine = null;
+        availableArcadeMachineTMP.gameObject.SetActive(false);
+        repairMeter.gameObject.SetActive(false);
+        walkingSound.Stop();
+        if (!playerRigidbody.isKinematic)
+        {
+            playerRigidbody.linearVelocity = Vector3.zero;
+            playerRigidbody.angularVelocity = Vector3.zero;
+        }
+        playerRigidbody.constraints = movementConstraints | RigidbodyConstraints.FreezePosition;
+    }
+
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+    private void RespawnAtTeamSpawnRpc(Vector3 position, Quaternion rotation)
+    {
+        networkTransform.Teleport(position, rotation, transform.localScale);
+        ConfirmRespawnRpc();
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void ConfirmRespawnRpc()
+    {
+        if (!IsRecovering || !respawnRequested)
         {
             return;
         }
 
-        shieldUntil.Value = NetworkManager.ServerTime.Time + ShieldDuration;
+        // Start the shield only after the transform authority has applied the teleport.
+        shieldUntil.Value = ServerNow + ShieldDuration;
+        recoveryUntil.Value = 0d;
+        respawnRequested = false;
     }
 
     private void Update()
     {
+        if (IsSpawned && IsServer && IsRecovering && !respawnRequested && ServerNow >= recoveryUntil.Value)
+        {
+            respawnRequested = true;
+            RespawnAtTeamSpawnRpc(originalSpawnPosition, originalSpawnRotation);
+        }
+
         if (!IsOwner || !IsSpawned)
         {
             return;
@@ -254,14 +330,14 @@ public class ArcadePlayer : NetworkBehaviour
             return;
         }
 
-        UpdateStamina();
+        if (!IsRecovering) UpdateStamina();
         UpdateFlashlight();
         UpdateRepair();
     }
 
     private void FixedUpdate()
     {
-        if (!IsOwner || !IsSpawned || playerRigidbody.isKinematic)
+        if (!IsOwner || !IsSpawned || IsRecovering || playerRigidbody.isKinematic)
         {
             return;
         }
@@ -368,7 +444,7 @@ public class ArcadePlayer : NetworkBehaviour
     
     private void UpdateRepair()
     {
-        ArcadeMachine machine = FindClosestMachine();
+        ArcadeMachine machine = IsRecovering ? null : FindClosestMachine();
     
         bool canRepair = gameManager.GameStarted && machine != null && !machine.AlreadyFixed;
     
@@ -379,6 +455,13 @@ public class ArcadePlayer : NetworkBehaviour
         if (canRepair)
         {
             repairMeter.value = machine.RepairProgress;
+            if (displayedRepairStalled != machine.RepairStalled)
+            {
+                displayedRepairStalled = machine.RepairStalled;
+                availableArcadeMachineTMP.SetText(displayedRepairStalled
+                    ? "Repair stalled"
+                    : "Arcade Machine Available For Fixing!");
+            }
     
             UpdateSliderColor(repairMeter, repairFill);
         }
@@ -410,7 +493,7 @@ public class ArcadePlayer : NetworkBehaviour
 
     private void WalkingSound()
     {
-        if (moveInput.magnitude > 0.1f)
+        if (!IsRecovering && !gameManager.GameEnded && moveInput.magnitude > 0.1f)
         {
             if (!walkingSound.isPlaying)
             {
@@ -435,7 +518,7 @@ public class ArcadePlayer : NetworkBehaviour
     
     private void OnJump(InputAction.CallbackContext ctx)
     {
-        if (!IsOwner || !IsSpawned || gameManager.GameEnded || playerRigidbody.isKinematic)
+        if (!IsOwner || !IsSpawned || IsRecovering || gameManager.GameEnded || playerRigidbody.isKinematic)
         {
             return;
         }
@@ -470,7 +553,7 @@ public class ArcadePlayer : NetworkBehaviour
     
     private void OnInteract(InputAction.CallbackContext ctx)
     {
-        if (!gameManager.GameStarted || gameManager.GameEnded)
+        if (IsRecovering || !gameManager.GameStarted || gameManager.GameEnded)
         {
             return;
         }
@@ -501,7 +584,7 @@ public class ArcadePlayer : NetworkBehaviour
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
         
-        if (!IsSpawned || clientId != OwnerClientId)
+        if (!IsSpawned || IsRecovering || clientId != OwnerClientId)
         {
             return;
         }
