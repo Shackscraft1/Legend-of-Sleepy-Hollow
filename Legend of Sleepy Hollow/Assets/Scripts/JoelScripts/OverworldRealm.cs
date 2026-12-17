@@ -77,7 +77,7 @@ public sealed class OverworldRealm : MonoBehaviour
         _countdownAudio = gameObject.AddComponent<AudioSource>();
         _countdownAudio.playOnAwake = false;
         _countdownAudio.clip = _countdownClip;
-        _countdownAudio.volume = 0.65f;
+        _countdownAudio.volume = 0.34f;
     }
 
     void Start()
@@ -88,7 +88,7 @@ public sealed class OverworldRealm : MonoBehaviour
                 OverworldSpringButton.Attach(button, this);
     }
 
-    internal void PlayClick() => _clickAudio.PlayOneShot(_clickClip, 0.35f);
+    internal void PlayClick() => _clickAudio.PlayOneShot(_clickClip, 0.28f);
     internal void PlayCountdownTick() => _countdownAudio.Play();
     internal void StopCountdownTick() => _countdownAudio.Stop();
 
@@ -100,7 +100,7 @@ public sealed class OverworldRealm : MonoBehaviour
         DontDestroyOnLoad(cue.gameObject);
         cue.playOnAwake = false;
         cue.clip = _goClip;
-        cue.volume = 0.65f;
+        cue.volume = 0.40f;
         cue.Play();
         Destroy(cue.gameObject, _goClip.length + 0.05f);
     }

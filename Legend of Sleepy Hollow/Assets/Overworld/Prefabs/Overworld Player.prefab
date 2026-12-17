@@ -484,9 +484,7 @@ MonoBehaviour:
   - {fileID: 5481961712918021190}
   - {fileID: 428734242754938410}
   _shirtMaterialIndex: 1
-  playerCabinSounds:
-  - {fileID: 8300000, guid: f4d9570ae53bba94093c872a630a32f1, type: 3}
-  - {fileID: 8300000, guid: 924b3f97f0177164a8401eee4d3a1348, type: 3}
+  cabinEntry: {fileID: 8300000, guid: 164c48d75ec54ea39092420988d2eb7f, type: 3}
   playerAudioSource: {fileID: -1251343648328514813}
 --- !u!82 &-1251343648328514813
 AudioSource:
@@ -501,7 +499,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.42
   m_Pitch: 1
   Loop: 0
   Mute: 0

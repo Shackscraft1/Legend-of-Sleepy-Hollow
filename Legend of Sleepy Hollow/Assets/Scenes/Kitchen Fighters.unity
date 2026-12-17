@@ -6615,6 +6615,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.x
       value: 747
       objectReference: {fileID: 0}
+    - target: {fileID: 718311761266733231, guid: d7173a253bb205849b3deccb16d94784, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 460
+      objectReference: {fileID: 0}
     - target: {fileID: 3655447100583416757, guid: d7173a253bb205849b3deccb16d94784, type: 3}
       propertyPath: m_text
       value: 00:20
@@ -6710,6 +6714,10 @@ PrefabInstance:
     - target: {fileID: 8826316580930976101, guid: d7173a253bb205849b3deccb16d94784, type: 3}
       propertyPath: m_ReferenceResolution.y
       value: 1080
+      objectReference: {fileID: 0}
+    - target: {fileID: 8826316580930976101, guid: d7173a253bb205849b3deccb16d94784, type: 3}
+      propertyPath: m_ScreenMatchMode
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects:

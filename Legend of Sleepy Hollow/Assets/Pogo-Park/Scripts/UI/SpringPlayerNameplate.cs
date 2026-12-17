@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
@@ -17,10 +18,12 @@ public class SpringPlayerNameplate : NetworkBehaviour
     [SerializeField] private Color _ghostColor = new Color32(0x00, 0xF5, 0xFF, 0xFF);
 
     private Camera _mainCamera;
+    private static readonly List<SpringPlayerNameplate> Plates = new(4);
 
     public override void OnNetworkSpawn()
     {
         _mainCamera = Camera.main;
+        Plates.Add(this);
         PlayerRoster.PlayerRosterUpdated += HandleRosterUpdated;
         RefreshName();
     }
@@ -28,6 +31,7 @@ public class SpringPlayerNameplate : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         PlayerRoster.PlayerRosterUpdated -= HandleRosterUpdated;
+        Plates.Remove(this);
     }
 
     private void LateUpdate()
@@ -40,6 +44,27 @@ public class SpringPlayerNameplate : NetworkBehaviour
 
         if (_mainCamera != null)
             _nameCanvas.rotation = _mainCamera.transform.rotation;
+
+        if (_nameBackground == null) return;
+        bool visible = IsOwner || !OverlapsPriorityLabel();
+        if (_nameCanvas.gameObject.activeSelf != visible)
+            _nameCanvas.gameObject.SetActive(visible);
+    }
+
+    // The course is side-on. At shared starts and checkpoints keep the local
+    // name readable; break ties between remote plates by stable network ID.
+    private bool OverlapsPriorityLabel()
+    {
+        var plate = _nameBackground.rectTransform;
+        var size = plate.rect.size;
+        foreach (var other in Plates)
+        {
+            if (other == null || !other.IsSpawned || other._nameBackground == null ||
+                (!other.IsOwner && other.OwnerClientId >= OwnerClientId)) continue;
+            var delta = plate.InverseTransformPoint(other._nameBackground.rectTransform.position);
+            if (Mathf.Abs(delta.x) < size.x && Mathf.Abs(delta.y) < size.y) return true;
+        }
+        return false;
     }
 
     private void HandleRosterUpdated(object sender, PlayerRoster.PlayerRosterUpdatedArgs args)

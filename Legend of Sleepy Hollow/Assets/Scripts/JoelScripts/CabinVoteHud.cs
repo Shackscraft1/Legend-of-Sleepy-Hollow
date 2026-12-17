@@ -250,7 +250,11 @@ internal sealed class CabinVoteHud : MonoBehaviour
         {
             _restartButton.gameObject.SetActive(host);
             _exitButton.image.rectTransform.anchoredPosition = new Vector2(host ? 118f : 0f, -110f);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _resultHint.text = "Restart or exit to the opening screen?";
+#else
             _resultHint.text = host ? "Restart the match or exit the application?" : "Exit the application when you're ready.";
+#endif
         }
         if (!_resultDirty) return;
 
@@ -306,7 +310,13 @@ internal sealed class CabinVoteHud : MonoBehaviour
         {
             NetworkManager manager = NetworkManager.Singleton;
             if (manager != null && (manager.IsListening || manager.ShutdownInProgress)) return;
-#if UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Quit stops the WebGL loop without closing its tab. The disconnected
+            // overworld is already the opening screen; release the modal instead.
+            _exiting = false;
+            _restartButton.interactable = _exitButton.interactable = true;
+            _resultOverlay.SetActive(false);
+#elif UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
             Application.Quit();

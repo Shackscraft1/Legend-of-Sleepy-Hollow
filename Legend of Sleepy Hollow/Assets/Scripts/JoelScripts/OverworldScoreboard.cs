@@ -29,12 +29,14 @@ public class OverworldScoreboard : ScoreboardUi
     protected void OnEnable()
     {
         Subscribe();
+        PlayerRoster.CabinProgressChanged += Refresh;
         Refresh();
     }
 
     protected void OnDisable()
     {
         Unsubscribe();
+        PlayerRoster.CabinProgressChanged -= Refresh;
     }
 
     void Update()

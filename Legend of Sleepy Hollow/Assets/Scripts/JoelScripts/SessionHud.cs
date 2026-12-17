@@ -23,6 +23,9 @@ public class SessionHud : MonoBehaviour
     static readonly Color GhostFrame = new Color32(161, 172, 238, 230);
     static readonly Color GhostControls = new Color32(86, 75, 136, 255);
 
+    // Arcade's stamina and flashlight labels reach 225 units up on the same 1920x1080 scaler.
+    float BottomInset => gameObject.scene.name == "3AM Arcade" ? 225f + 24f : 24f;
+
     RectTransform _sessionPanel;
     Image _panelImage;
     Image _factionFrame;
@@ -67,7 +70,7 @@ public class SessionHud : MonoBehaviour
         _sessionPanel = (RectTransform)_statusText.transform.parent;
         _compactHeight = _sessionPanel.sizeDelta.y;
         _sessionPanel.anchorMin = _sessionPanel.anchorMax = _sessionPanel.pivot = Vector2.right;
-        _sessionPanel.anchoredPosition = new Vector2(-24f, 24f);
+        _sessionPanel.anchoredPosition = new Vector2(-24f, BottomInset);
         _panelImage = _sessionPanel.GetComponent<Image>();
         _factionFrame = _sessionPanel.Find("Faction Frame").GetComponent<Image>();
         _mortalPanel = _panelImage.color;
@@ -152,8 +155,15 @@ public class SessionHud : MonoBehaviour
             var panel = new GameObject("Personal round score", typeof(RectTransform), typeof(Image));
             var rect = (RectTransform)panel.transform;
             rect.SetParent(_statusText.canvas.transform, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
-            rect.anchoredPosition = new Vector2(24f, 24f);
+            // Both races have bottom-left clocks. Pogo also has a top-left leaderboard.
+            Vector2 corner = gameObject.scene.name switch
+            {
+                "PogoParkTestingScene" => Vector2.one,
+                "SkyboundPlaytest" => Vector2.up,
+                _ => Vector2.zero
+            };
+            rect.anchorMin = rect.anchorMax = rect.pivot = corner;
+            rect.anchoredPosition = new Vector2(corner.x == 1f ? -24f : 24f, corner.y == 1f ? -24f : BottomInset);
             rect.sizeDelta = new Vector2(332f, 92f);
             Image image = panel.GetComponent<Image>();
             image.color = new Color32(16, 19, 32, 222);
